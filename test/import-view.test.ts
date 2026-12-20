@@ -260,11 +260,14 @@ scenes:
   - { category: general, when: {}, actions: [] }
 `;
 
-  test("a failed bundle download shows the error", async () => {
+  test("a failed bundle download shows the error until a retry works", async () => {
     vi.mocked(downloadAiBundle).mockRejectedValueOnce(new Error("no bundle"));
     el.shadowRoot.querySelector("button.download").click();
     await settle();
     expect(errorText()).toContain("no bundle");
+    el.shadowRoot.querySelector("button.download").click();
+    await settle();
+    expect(errorText()).toBe("");
   });
 
   test("a file that can't be read shows the error and no preview", async () => {
@@ -283,10 +286,13 @@ scenes:
   test("importing into an existing category doesn't touch the category list", async () => {
     const seen = vi.fn();
     window.addEventListener("ambience-categories-changed", seen);
-    await upload(new File([HOUSE_BLOCK], "a.yaml"));
-    el.shadowRoot.querySelector("button.confirm").click();
-    await settle();
-    window.removeEventListener("ambience-categories-changed", seen);
+    try {
+      await upload(new File([HOUSE_BLOCK], "a.yaml"));
+      el.shadowRoot.querySelector("button.confirm").click();
+      await settle();
+    } finally {
+      window.removeEventListener("ambience-categories-changed", seen);
+    }
     expect(saveScopeConfig).toHaveBeenCalledTimes(1);
     expect(saveCategories).not.toHaveBeenCalled();
     expect(seen).not.toHaveBeenCalled();
@@ -301,5 +307,10 @@ scenes:
     expect(errorText()).toContain("bad shape");
     expect(saveScopeConfig).not.toHaveBeenCalled();
     expect(el.shadowRoot.querySelector("button.confirm").disabled).toBe(false);
+    el.shadowRoot.querySelector("button.confirm").click();
+    await settle();
+    expect(saveScopeConfig).toHaveBeenCalledTimes(1);
+    expect(errorText()).toBe("");
+    expect(el.shadowRoot.querySelector(".done")).not.toBeNull();
   });
 });

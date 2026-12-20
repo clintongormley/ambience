@@ -107,6 +107,7 @@ export class AmbienceImportConfig extends LitElement {
   private async _download(): Promise<void> {
     try {
       await downloadAiBundle(this.hass);
+      this.error = null;
     } catch (err) {
       this.error = localizeWsError(this.hass, err);
     }
@@ -152,6 +153,7 @@ export class AmbienceImportConfig extends LitElement {
     const p = this.preview;
     if (!p || p.unknownCategories.length > 0 || this.busy) return;
     this.busy = true;
+    this.error = null;
     try {
       // Validate first so a shape error doesn't leave an orphaned new category.
       await validateScopeConfig(this.hass, p.resultConfig);

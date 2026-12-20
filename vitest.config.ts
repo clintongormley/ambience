@@ -9,11 +9,8 @@ export default defineConfig({
     // ExperimentalWarning the moment it's referenced (and returns undefined
     // without --localstorage-file). jsdom + test/setup.ts provide the real
     // window.localStorage, so disable Node's variant in the worker processes to
-    // keep test output pristine. Set on both pools so it applies whichever runs.
-    poolOptions: {
-      forks: { execArgv: ["--no-experimental-webstorage"] },
-      threads: { execArgv: ["--no-experimental-webstorage"] },
-    },
+    // keep test output pristine.
+    execArgv: ["--no-experimental-webstorage"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
@@ -25,8 +22,8 @@ export default defineConfig({
         "frontend/src/types.ts",
         "frontend/src/ha-form.ts",
       ],
-      // Locked to ~the achieved levels (99.0 lines / 94.7 branch / 98.4 funcs),
-      // with a couple of points of headroom against flake.
+      // Locked a little below the achieved levels (99.7 lines / 95.0 branch /
+      // 99.5 funcs / 98.4 statements), as headroom against flake.
       thresholds: {
         lines: 97,
         functions: 97,

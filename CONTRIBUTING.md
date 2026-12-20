@@ -5,7 +5,7 @@
 ```sh
 # Python deps (HA test harness, ruff, coverage)
 pip install -e ".[test]"
-# Frontend deps
+# Frontend deps (Node 26, as in CI; 22.13+ and 24 also work)
 npm install
 # Install the local git hooks (mirrors CI)
 sh bin/install-hooks.sh
@@ -227,8 +227,10 @@ wrap width and exclusions come from the repo automatically.
 
 ## Regenerating artifacts
 
-- **Frontend bundle:** after any `frontend/src` change run `npm run build` and
-    commit `custom_components/ambience/frontend/*.js`.
+- **Frontend bundle:** after any `frontend/src` change, or an update to
+    `js-yaml`, `lit` (or the packages `lit` brings in) or `esbuild`, run
+    `npm run build` and commit `custom_components/ambience/frontend/*.js`. For a
+    package update only CI checks this, not the pre-push hook.
 - **Translations:** `strings.json` is the source of truth; `en`, `es`, `pt`,
     `fr` and `de` are shipped locales and must stay complete (the i18n checks
     enforce parity, shipped-locale completeness, that every exceptions key

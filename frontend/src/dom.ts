@@ -12,3 +12,17 @@ export function emitValueChanged(target: EventTarget, value: unknown): void {
     }),
   );
 }
+
+/**
+ * Tell the scene editor whether a condition's input currently has an error
+ * (`null` when it has none), so it can refuse to save or close the condition.
+ */
+export function emitRenderInvalid(target: EventTarget, error: string | null): void {
+  target.dispatchEvent(
+    new CustomEvent("render-invalid-changed", {
+      detail: { error },
+      bubbles: true,
+      composed: true,
+    }),
+  );
+}

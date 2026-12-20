@@ -3,7 +3,7 @@ import { css, html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
 import type { HassConnection } from "../api.js";
-import { emitValueChanged } from "../dom.js";
+import { emitRenderInvalid, emitValueChanged } from "../dom.js";
 import type { HaFormSchema } from "../ha-form.js";
 import { localize } from "../i18n.js";
 import { scriptFieldLabel } from "../summary.js";
@@ -70,18 +70,21 @@ export class AmbienceScriptPredicateInput extends LitElement {
   override willUpdate(changed: Map<string, unknown>) {
     super.willUpdate?.(changed);
     if (changed.has("value")) {
-      // Keep the YAML buffer in sync with externally-driven value changes
-      // (e.g. picker change while in form mode).
+      // In form mode, keep the YAML buffer in sync with the value; in YAML mode
+      // it holds what the user typed.
       if (this._mode === "form") this._yamlText = yamlDump(this.value ?? {});
     }
   }
 
   override connectedCallback() {
     super.connectedCallback();
-    this._yamlText = yamlDump(this.value ?? {});
+    if (!this.hasUpdated) this._yamlText = yamlDump(this.value ?? {});
+    // Always report, so the scene editor never keeps an error from an earlier input.
+    emitRenderInvalid(this, this._yamlError);
   }
 
   _setMode(mode: "form" | "yaml") {
+    if (mode === this._mode) return;
     if (mode === "form" && this._yamlError !== null) return; // blocked while invalid
     if (mode === "yaml") this._yamlText = yamlDump(this.value ?? {});
     this._mode = mode;
@@ -91,36 +94,28 @@ export class AmbienceScriptPredicateInput extends LitElement {
     this._yamlText = text;
     let parsed: unknown;
     try {
-      parsed = yamlLoad(text);
+      // Empty YAML counts as an object with nothing in it, so it gets the missing-script error.
+      parsed = yamlLoad(text) ?? {};
     } catch (e) {
-      this._yamlError = (e as Error).message;
-      return;
-    }
-    if (parsed === null || parsed === undefined) {
-      this._yamlError = null;
-      this._emit(null);
+      this._setYamlError((e as Error).message);
       return;
     }
     if (typeof parsed !== "object" || Array.isArray(parsed)) {
-      this._yamlError = localize(this.hass, "ui.yaml_expect_object", "Expected an object");
+      this._setYamlError(localize(this.hass, "ui.yaml_expect_object", "Expected an object"));
       return;
     }
     const obj = parsed as Record<string, unknown>;
     const script = obj.script;
     if (typeof script !== "string" || !script.startsWith("script.")) {
-      this._yamlError = localize(
-        this.hass,
-        "ui.yaml_script_string",
-        "`script` must be a 'script.<name>' string",
+      this._setYamlError(
+        localize(this.hass, "ui.yaml_script_string", "`script` must be a 'script.<name>' string"),
       );
       return;
     }
     const args = obj.args;
     if (args !== undefined && (typeof args !== "object" || Array.isArray(args) || args === null)) {
-      this._yamlError = localize(
-        this.hass,
-        "ui.yaml_args_object",
-        "`args` must be an object if present",
+      this._setYamlError(
+        localize(this.hass, "ui.yaml_args_object", "`args` must be an object if present"),
       );
       return;
     }
@@ -129,19 +124,27 @@ export class AmbienceScriptPredicateInput extends LitElement {
       triggers !== undefined &&
       (!Array.isArray(triggers) || !triggers.every((t) => typeof t === "string"))
     ) {
-      this._yamlError = localize(
-        this.hass,
-        "ui.yaml_triggers_list",
-        "`triggers` must be a list of entity_id strings if present",
+      this._setYamlError(
+        localize(
+          this.hass,
+          "ui.yaml_triggers_list",
+          "`triggers` must be a list of entity_id strings if present",
+        ),
       );
       return;
     }
-    this._yamlError = null;
+    this._setYamlError(null);
     this._emit({
       script,
       args: (args ?? {}) as Record<string, unknown>,
       triggers: triggers as string[] | undefined,
     });
+  }
+
+  private _setYamlError(error: string | null) {
+    if (this._yamlError === error) return;
+    this._yamlError = error;
+    emitRenderInvalid(this, error);
   }
 
   private _emit(next: ScriptPredicate) {
@@ -212,11 +215,11 @@ export class AmbienceScriptPredicateInput extends LitElement {
   }
 
   _pickScript(scriptEntityId: string | null) {
-    if (!scriptEntityId) {
-      this._emit(null);
-      return;
-    }
-    this._emit({ script: scriptEntityId, args: this._defaultArgs(scriptEntityId) });
+    this._emit(
+      scriptEntityId ? { script: scriptEntityId, args: this._defaultArgs(scriptEntityId) } : null,
+    );
+    this._yamlText = yamlDump(this.value ?? {});
+    this._setYamlError(null);
   }
 
   /** Friendly label for an args field — shared with the script summary so the

@@ -3,7 +3,7 @@ import { customElement, property, state } from "lit/decorators.js";
 
 import "./state-expr-node.js";
 import type { HassConnection } from "../api.js";
-import { emitValueChanged } from "../dom.js";
+import { emitRenderInvalid, emitValueChanged } from "../dom.js";
 import { localize } from "../i18n.js";
 import { deepElementFromPoint, startPointerDrag } from "../pointer-drag.js";
 
@@ -679,13 +679,7 @@ export class AmbienceStatePredicateInput extends LitElement {
     const error = this._treeError();
     if (this._lastValidity === error) return;
     this._lastValidity = error;
-    this.dispatchEvent(
-      new CustomEvent("render-invalid-changed", {
-        detail: { error },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    emitRenderInvalid(this, error);
   }
 
   /** Return a localized validation message for an atom, or null if valid. */

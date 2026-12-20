@@ -1,7 +1,7 @@
 import { css, html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HassConnection } from "../api.js";
-import { emitValueChanged } from "../dom.js";
+import { emitRenderInvalid, emitValueChanged } from "../dom.js";
 import { localize } from "../i18n.js";
 import { resultAsBoolean } from "../truthiness.js";
 import type { TemplatePredicate } from "../types.js";
@@ -199,13 +199,7 @@ export class AmbienceTemplatePredicateInput extends LitElement {
   private _emitValidity(error: string | null) {
     if (this._lastValidity === error) return;
     this._lastValidity = error;
-    this.dispatchEvent(
-      new CustomEvent("render-invalid-changed", {
-        detail: { error },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    emitRenderInvalid(this, error);
   }
 
   private _onInput(e: InputEvent) {

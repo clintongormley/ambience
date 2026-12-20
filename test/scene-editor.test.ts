@@ -1077,6 +1077,59 @@ describe("ambience-scene-editor — action picker from exposed-actions list", ()
   });
 });
 
+describe("ambience-scene-editor — script condition YAML", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  test.each([
+    ["empty", ""],
+    ["invalid", "script: [unclosed"],
+  ])("%s YAML blocks saving until it is fixed", async (_label, text) => {
+    el = await mount({
+      name: "t",
+      when: { script: { script: "script.foo", args: {} } },
+      actions: [{ service: "script.foo", entity_ids: [], params: {} }],
+    });
+    el.conditions = [
+      ...el.conditions,
+      {
+        name: "script",
+        description: "",
+        predicate_help: "",
+        input: "script_predicate",
+        priority: 1,
+      },
+    ];
+    await el.updateComplete;
+    const saved: any[] = [];
+    el.addEventListener("save-scene", (e: Event) => saved.push((e as CustomEvent).detail.scene));
+    const slot = () => el.shadowRoot.querySelector('.slot[data-slot-id="script"]') as HTMLElement;
+    slot()
+      .querySelector(".summary")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await el.updateComplete;
+    const conditionInput: any = slot().querySelector("ambience-condition-input");
+    await conditionInput.updateComplete;
+    const input = conditionInput.shadowRoot.querySelector("ambience-script-predicate-input");
+    await input.updateComplete;
+    input._setMode("yaml");
+    const save = () =>
+      (el.shadowRoot.querySelector(".actions-bar .primary") as HTMLButtonElement).click();
+
+    input._onYamlInput(text);
+    await el.updateComplete;
+    save();
+    await el.updateComplete;
+    expect(saved).toEqual([]);
+    expect(slot().querySelector(".error")?.textContent).toContain("error in this condition");
+
+    input._onYamlInput("script: script.foo\nargs: { k: 2 }\n");
+    await el.updateComplete;
+    save();
+    expect(saved.map((s) => s.when.script)).toEqual([{ script: "script.foo", args: { k: 2 } }]);
+  });
+});
+
 describe("ambience-scene-editor — template render-error gate", () => {
   let el: any;
   afterEach(() => {

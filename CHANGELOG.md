@@ -19,6 +19,11 @@ adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - When an import is refused and then works on a second try, the old error
     message no longer stays on screen beside the success message. The same now
     holds when downloading the AI bundle fails and then works.
+- Clearing the YAML box of a Script condition no longer removes the condition
+    and closes the box, so you can clear it and type something new. A scene can
+    no longer be saved while that YAML is empty or has an error: before, an
+    empty box saved the scene without its condition, and an error was ignored
+    and the last valid version was saved instead.
 
 ## [1.4.0] - 2026-11-27
 

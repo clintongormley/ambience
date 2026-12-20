@@ -257,6 +257,74 @@ describe("ambience-script-predicate-input — YAML mode", () => {
     expect(el._yamlError).toMatch(/script\./);
   });
 
+  test.each([
+    ["empty", ""],
+    ["blank", "\n  \n"],
+    ["only a comment", "# later\n"],
+  ])(
+    "YAML that is %s shows an error and keeps the condition and the editor",
+    async (_label, text) => {
+      const value = { script: "script.foo", args: { k: 1 } };
+      el = await mount(value, { services: { script: { foo: {} } } });
+      el._setMode("yaml");
+      await el.updateComplete;
+      const emitted: unknown[] = [];
+      el.addEventListener("value-changed", (e: Event) => emitted.push((e as CustomEvent).detail));
+      el._onYamlInput(text);
+      await el.updateComplete;
+      expect(emitted).toEqual([]);
+      expect(el.value).toEqual(value);
+      expect(el.shadowRoot.querySelector("textarea, ha-code-editor")).not.toBeNull();
+      expect(el.shadowRoot.querySelector(".error")?.textContent).toMatch(/script\./);
+    },
+  );
+
+  test("tells the scene editor when the YAML becomes invalid and when it is fixed", async () => {
+    el = await mount({ script: "script.foo", args: {} }, { services: { script: { foo: {} } } });
+    el._setMode("yaml");
+    await el.updateComplete;
+    const errors: (string | null)[] = [];
+    el.addEventListener("render-invalid-changed", (e: Event) =>
+      errors.push((e as CustomEvent).detail.error),
+    );
+    el._onYamlInput("script: [unclosed");
+    el._onYamlInput("script: script.foo\n");
+    expect(errors).toEqual([expect.stringContaining("unclosed"), null]);
+  });
+
+  test("picking another script replaces invalid YAML and clears its error", async () => {
+    el = await mount(
+      { script: "script.foo", args: {} },
+      { services: { script: { foo: {}, bar: {} } } },
+    );
+    el._setMode("yaml");
+    await el.updateComplete;
+    el._onYamlInput("script: [unclosed");
+    const errors: (string | null)[] = [];
+    el.addEventListener("render-invalid-changed", (e: Event) =>
+      errors.push((e as CustomEvent).detail.error),
+    );
+    el._pickScript("script.bar");
+    await el.updateComplete;
+    expect(errors).toEqual([null]);
+    expect(el.shadowRoot.querySelector(".error")).toBeNull();
+    expect(el.shadowRoot.querySelector("textarea").value).toContain("script: script.bar");
+  });
+
+  test("clearing the picked script also clears a YAML error", async () => {
+    el = await mount({ script: "script.foo", args: {} }, { services: { script: { foo: {} } } });
+    el._setMode("yaml");
+    await el.updateComplete;
+    el._onYamlInput("script: [unclosed");
+    const errors: (string | null)[] = [];
+    el.addEventListener("render-invalid-changed", (e: Event) =>
+      errors.push((e as CustomEvent).detail.error),
+    );
+    el._pickScript(null);
+    expect(errors).toEqual([null]);
+    expect(el.value).toBeNull();
+  });
+
   test("scripts without fields default to form mode", async () => {
     el = await mount({ script: "script.bare", args: {} }, { services: { script: { bare: {} } } });
     expect(el._mode).toBe("form");
@@ -608,13 +676,13 @@ describe("ambience-script-predicate-input — driving the rendered controls", ()
     expect(emitted).toEqual([{ script: "script.bar", args: {}, triggers: ["light.a"] }]);
   });
 
-  test("emptying the YAML clears an earlier error and emits null", async () => {
+  test("emptying the YAML keeps the Form tab locked and emits nothing", async () => {
     el = await mount({ script: "script.foo", args: {} }, hass);
     const emitted = capture();
     await typeYaml("- nope\n");
     expect(tab("Form").disabled).toBe(true);
     await typeYaml("");
-    expect(el._yamlError).toBeNull();
-    expect(emitted).toEqual([null]);
+    expect(tab("Form").disabled).toBe(true);
+    expect(emitted).toEqual([]);
   });
 });

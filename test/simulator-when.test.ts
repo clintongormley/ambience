@@ -205,3 +205,105 @@ describe("simulator When control — Sun mode", () => {
     expect(el.shadowRoot.textContent).not.toContain("on this date");
   });
 });
+
+describe("simulator When control — Sun mode inputs and failures", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  function enter(selector: string, value: string, type: "change" | "input") {
+    const control = el.shadowRoot.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
+    control.value = value;
+    control.dispatchEvent(new Event(type));
+  }
+
+  test("the anchor and offset fields set the instant that is simulated", async () => {
+    const { hass, calls } = makeHass();
+    const callWS = hass.callWS.getMockImplementation();
+    // Fail the run itself so there is no result to render (isolates the payload).
+    hass.callWS.mockImplementation(async (msg: any) => {
+      const reply = await callWS(msg);
+      if (msg.type === "ambience/simulate") throw new Error("stop");
+      return reply;
+    });
+    el = await mount(hass);
+    await switchToSun(el);
+    enter("select.anchor", "dawn", "change");
+    enter(".when input.num", "45", "input");
+    await el.updateComplete;
+    el.shadowRoot.querySelector(".runbtn").click();
+    await tick();
+    expect(calls.find((c) => c.type === "ambience/simulate").now).toBe("2026-07-04T03:47:00.000Z");
+  });
+
+  test("an offset that isn't a number leaves the last good offset in place", async () => {
+    const { hass } = makeHass();
+    el = await mount(hass);
+    await switchToSun(el);
+    enter(".when input.num", "45", "input");
+    el._onOffsetInput("abc");
+    expect(el._offset).toBe(45);
+  });
+
+  test("a failed anchor fetch shows its error, and the next date clears it", async () => {
+    const { hass } = makeHass();
+    const callWS = hass.callWS.getMockImplementation();
+    hass.callWS.mockImplementation(async (msg: any) => {
+      if (msg.date === "2026-07-04") throw new Error("no sun here");
+      return callWS(msg);
+    });
+    el = await mount(hass);
+    await switchToSun(el);
+    expect(el.shadowRoot.querySelector(".hint.err").textContent).toContain("no sun here");
+    enter('input[type="date"]', "2026-07-05", "change");
+    await tick();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".hint.err")).toBeNull();
+    expect(el._anchors).toEqual(ANCHORS);
+  });
+
+  test.each([
+    ["result", (d: any) => d.resolve({ anchors: { ...ANCHORS, sunset: null } })],
+    ["failure", (d: any) => d.reject(new Error("late"))],
+  ])("a late %s for a superseded date is ignored", async (_name, settleOld) => {
+    const { hass } = makeHass();
+    const callWS = hass.callWS.getMockImplementation();
+    const old: any = {};
+    hass.callWS.mockImplementation((msg: any) =>
+      msg.date === "2026-07-04"
+        ? new Promise((resolve, reject) => Object.assign(old, { resolve, reject }))
+        : callWS(msg),
+    );
+    el = await mount(hass);
+    await switchToSun(el);
+    enter('input[type="date"]', "2026-07-05", "change");
+    await tick();
+    settleOld(old);
+    await tick();
+    await el.updateComplete;
+    expect(el._anchors).toEqual(ANCHORS);
+    expect(el.shadowRoot.querySelector(".hint.err")).toBeNull();
+  });
+
+  test("clearing the date fetches nothing; returning to a fetched date reuses it", async () => {
+    const { hass, calls } = makeHass();
+    el = await mount(hass);
+    await switchToSun(el);
+    const fetches = () => calls.filter((c) => c.type === "ambience/simulate/sun_anchors").length;
+    expect(fetches()).toBe(1);
+    enter('input[type="date"]', "", "change");
+    await tick();
+    enter('input[type="date"]', "2026-07-04", "change");
+    await tick();
+    expect(fetches()).toBe(1);
+  });
+
+  test("switching back to Time mode restores the time field", async () => {
+    const { hass } = makeHass();
+    el = await mount(hass);
+    await switchToSun(el);
+    enter("select.whenmode", "time", "change");
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector("select.anchor")).toBeNull();
+    expect(el.shadowRoot.querySelector('input[type="time"]')).not.toBeNull();
+  });
+});

@@ -204,3 +204,32 @@ describe("ambience-period-edit-modal", () => {
     expect(cancelled).toBe(true);
   });
 });
+
+describe("ambience-period-edit-modal — endpoints", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  test("changing From and To saves both new endpoints", async () => {
+    el = await mount({
+      existingId: "work",
+      initial: { ...defaultDef, label: "Work" },
+      takenIds: new Set(["work"]),
+    });
+    const leaked: unknown[] = [];
+    el.addEventListener("value-changed", (e: Event) => leaked.push(e));
+    const get = captureSave(el);
+    const from = { kind: "time", hh: 8, mm: 15 };
+    const to = { kind: "sun", anchor: "sunset", offset_min: 10 };
+    const [fromEl, toEl] = el.shadowRoot.querySelectorAll("ambience-time-endpoint");
+    const change = (target: Element, value: unknown) =>
+      target.dispatchEvent(
+        new CustomEvent("value-changed", { detail: { value }, bubbles: true, composed: true }),
+      );
+    change(fromEl, from);
+    change(toEl, to);
+    await el.updateComplete;
+    clickSave(el);
+    expect(get()).toEqual({ id: "work", definition: { from, to, label: "Work" } });
+    expect(leaked).toEqual([]);
+  });
+});

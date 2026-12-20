@@ -215,3 +215,74 @@ describe("condition-input template dispatch", () => {
     expect(el.shadowRoot.querySelector("ambience-template-predicate-input")).not.toBeNull();
   });
 });
+
+describe("ambience-template-predicate-input — subscription failures and races", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  /** A hass whose subscribe calls stay pending until the test settles them. */
+  function pendingHass() {
+    const calls: any[] = [];
+    const subscribeMessage = vi.fn(
+      (push: (m: RenderMsg) => void, msg: any) =>
+        new Promise((resolve, reject) => {
+          calls.push({ push, template: msg.template, resolve, reject });
+        }),
+    );
+    return { hass: { connection: { subscribeMessage } } as any, calls };
+  }
+
+  const text = () => el.shadowRoot.textContent;
+
+  test("a refused subscription shows why in the preview", async () => {
+    const { hass, calls } = pendingHass();
+    el = await mount({ template: "{{ a }}" }, hass);
+    calls[0].reject(new Error("not allowed"));
+    await flush(el);
+    expect(text()).toContain("not allowed");
+  });
+
+  test("a rejection that isn't an Error is shown as text", async () => {
+    const { hass, calls } = pendingHass();
+    el = await mount({ template: "{{ a }}" }, hass);
+    calls[0].reject("socket closed");
+    await flush(el);
+    expect(text()).toContain("socket closed");
+  });
+
+  test("a subscription that lands after the template changed is dropped", async () => {
+    const { hass, calls } = pendingHass();
+    el = await mount({ template: "{{ old }}" }, hass);
+    el.value = { template: "{{ new }}" };
+    await flush(el);
+    expect(calls.map((c) => c.template)).toEqual(["{{ old }}", "{{ new }}"]);
+    const unsubOld = vi.fn();
+    calls[1].push({ result: "fresh result" });
+    calls[0].push({ result: "stale result" });
+    calls[0].resolve(unsubOld);
+    await flush(el);
+    expect(unsubOld).toHaveBeenCalledTimes(1);
+    expect(text()).toContain("fresh result");
+    expect(text()).not.toContain("stale result");
+  });
+
+  test("a superseded subscription's failure doesn't replace the current preview", async () => {
+    const { hass, calls } = pendingHass();
+    el = await mount({ template: "{{ old }}" }, hass);
+    el.value = { template: "{{ new }}" };
+    await flush(el);
+    calls[1].push({ result: "fresh result" });
+    calls[0].reject(new Error("late failure"));
+    await flush(el);
+    expect(text()).toContain("fresh result");
+    expect(text()).not.toContain("late failure");
+  });
+
+  test("a result that can't be written as JSON is still shown", async () => {
+    const loop: any = {};
+    loop.self = loop;
+    const { hass } = mockHass((_msg, cb) => cb({ result: loop }));
+    el = await mount({ template: "{{ a }}" }, hass);
+    expect(text()).toContain("[object Object]");
+  });
+});

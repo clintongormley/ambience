@@ -6,6 +6,7 @@ import {
   formatCauseFriendly,
   outcomeLabel,
   outcomeSummary,
+  renderCauseFriendly,
   renderEvaluation,
 } from "../frontend/src/trace-detail";
 import type { BufferedUnit, ExposedAction, TracePredicate } from "../frontend/src/types";
@@ -1596,5 +1597,56 @@ describe("trace-detail segments", () => {
     const text = host.querySelector(".pred")?.textContent;
     expect(text).toContain("el rango de lux dusk ya no existe");
     expect(text).not.toContain("SHOULD NOT SHOW");
+  });
+});
+
+describe("renderEvaluation — keyboard toggle", () => {
+  function row(u: BufferedUnit) {
+    const toggles: string[] = [];
+    const host = document.createElement("div");
+    render(
+      renderEvaluation(u, false, () => toggles.push("toggle")),
+      host,
+    );
+    const press = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { cancelable: true, ...init });
+      host.querySelector(".outcome")!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    return { toggles, press };
+  }
+
+  test("Enter and Space toggle; a held key and other keys don't", () => {
+    const { toggles, press } = row(unit());
+    expect(press({ key: "Enter" })).toBe(true);
+    expect(press({ key: " " })).toBe(true);
+    expect(toggles).toHaveLength(2);
+    expect(press({ key: " ", repeat: true })).toBe(false);
+    expect(press({ key: "Tab" })).toBe(false);
+    expect(toggles).toHaveLength(2);
+  });
+});
+
+describe("labels for causes and outcomes the frontend doesn't know", () => {
+  test("an unfamiliar cause is humanised, with its detail when it has one", () => {
+    const cause = { kind: "solar_flare", entity_id: null, old: null, new: null, detail: null };
+    expect(formatCause(undefined, cause as any)).toBe("Solar flare");
+    expect(formatCause(undefined, { ...cause, detail: "X9" } as any)).toBe("Solar flare X9");
+  });
+
+  test("an unfamiliar outcome is humanised and has no summary", () => {
+    expect(outcomeLabel(undefined, "half_done" as any)).toBe("half done");
+    expect(outcomeSummary(undefined, unit({ outcome: "half_done" as any }))).toBe("");
+  });
+
+  test("a cause without an entity or detail shows placeholders, not a link", () => {
+    const cause = { kind: "entity", entity_id: null, old: null, new: "on", detail: null } as any;
+    expect(formatCauseFriendly(cause)).toBe("?: ? → on");
+    const host = document.createElement("div");
+    render(renderCauseFriendly(cause), host);
+    expect(host.textContent).toBe("?: ? → on");
+    expect(host.querySelector("button")).toBeNull();
+    const held = { ...cause, kind: "duration", entity_id: "light.a" };
+    expect(formatCauseFriendly(held)).toMatch(/: on for \?$/);
   });
 });

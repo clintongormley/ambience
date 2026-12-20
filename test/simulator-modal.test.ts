@@ -1003,3 +1003,100 @@ describe("review fixes", () => {
     el.remove();
   });
 });
+
+describe("ambience-simulator-modal — knob controls", () => {
+  let el: any;
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => el?.remove());
+
+  const lastRun = () => vi.mocked(api.simulate).mock.lastCall!;
+  async function run() {
+    el.shadowRoot.querySelector(".runbtn").click();
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+  }
+
+  test("typing a state sends it as an override", async () => {
+    el = await mount();
+    const input = el.shadowRoot.querySelector("input[data-entity='sensor.count']");
+    input.value = "42";
+    input.dispatchEvent(new Event("input"));
+    await run();
+    expect(lastRun()[4]["sensor.count"]).toMatchObject({ state: "42" });
+  });
+
+  test("an attribute row's reset button restores its live value", async () => {
+    el = await mount();
+    const input = el.shadowRoot.querySelector("[data-attr='calendar.work:description']");
+    input.value = "holiday";
+    input.dispatchEvent(new Event("input"));
+    await el.updateComplete;
+    expect(el._values["calendar.work"].attributes.description).toBe("holiday");
+    const reset = input.closest(".row-ctrl").querySelector("button.reset");
+    reset.click();
+    await el.updateComplete;
+    expect(el._values["calendar.work"].attributes.description).toBe("today");
+    expect(input.value).toBe("today");
+  });
+
+  test("home / not_home options read as Home / Away but keep their raw values", async () => {
+    const knob = {
+      kind: "entity",
+      entity_id: "person.sam",
+      control: "select",
+      options: ["home", "not_home", "gym_club"],
+      live_state: "home",
+      attributes: [],
+    };
+    el = await mount();
+    el._knobs = [knob];
+    await el.updateComplete;
+    const options = [...el.shadowRoot.querySelectorAll("select[data-entity='person.sam'] option")];
+    expect(options.map((o: any) => [o.value, o.textContent])).toEqual([
+      ["home", "Home"],
+      ["not_home", "Away"],
+      ["gym_club", "Gym club"],
+    ]);
+  });
+
+  test("a duration part that isn't a positive number counts as 0", async () => {
+    el = await mount();
+    el._setFor("binary_sensor.motion", "m", 5.9);
+    expect(el._values["binary_sensor.motion"].for.m).toBe(5);
+    el._setFor("binary_sensor.motion", "m", Number.NaN);
+    expect(el._values["binary_sensor.motion"].for.m).toBe(0);
+    el._setFor("binary_sensor.motion", "m", -3);
+    expect(el._values["binary_sensor.motion"].for.m).toBe(0);
+  });
+
+  test("_run() ignores a second call while a run is in flight", async () => {
+    el = await mount();
+    let finish!: (v: unknown) => void;
+    vi.mocked(api.simulate).mockReturnValue(
+      new Promise((r) => {
+        finish = r;
+      }) as any,
+    );
+    const first = el._run();
+    await el._run();
+    expect(api.simulate).toHaveBeenCalledTimes(1);
+    finish({ result: RESULT, applied_index: null });
+    await first;
+    expect(el._results).toHaveLength(1);
+  });
+
+  test("a run that fails after the history was cleared shows no error", async () => {
+    el = await mount();
+    let fail!: (e: Error) => void;
+    vi.mocked(api.simulate).mockReturnValue(
+      new Promise((_, r) => {
+        fail = r;
+      }) as any,
+    );
+    const pending = el._run();
+    el._clearHistory();
+    fail(new Error("late"));
+    await pending;
+    expect(el._error).toBe("");
+  });
+});

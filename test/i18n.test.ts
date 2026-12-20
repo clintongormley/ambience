@@ -10,8 +10,11 @@ import {
   getLanguageSupport,
   languageDisplayName,
   localize,
+  localizeWsError,
   monthLabel,
   periodLabel,
+  stateAttributeLabel,
+  stateValueLabel,
   weatherAttrLabel,
   weatherAttrUnit,
   weatherConditionLabel,
@@ -479,4 +482,46 @@ describe("AMBIENCE_STRINGS_BY_LOCALE parity", () => {
       expect([...other].filter((k) => !en.has(k))).toEqual([]); // none extra
     });
   }
+});
+
+describe("labels that prefer Home Assistant's own formatter", () => {
+  const stateObj = { state: "heat_cool" };
+
+  test("attribute names use HA's label, falling back when it has none", () => {
+    const hass = {
+      formatEntityAttributeName: (_s: unknown, a: string) => (a === "hvac_action" ? "Aktion" : ""),
+    } as any;
+    expect(stateAttributeLabel(hass, stateObj, "hvac_action")).toBe("Aktion");
+    const fallback = stateAttributeLabel(undefined, undefined, "fan_mode");
+    expect(fallback).toBe("Fan mode");
+    expect(stateAttributeLabel(hass, stateObj, "fan_mode")).toBe(fallback);
+    // Without a state object HA's formatter can't be used.
+    expect(stateAttributeLabel(hass, undefined, "hvac_action")).toBe("Hvac action");
+  });
+
+  test("values fall back to the raw value when HA's formatter returns nothing", () => {
+    const hass = {
+      formatEntityState: (_s: unknown, v: string) => (v === "heat_cool" ? "Heat/cool" : ""),
+      formatEntityAttributeValue: (_s: unknown, _a: string, v: string) => (v === "a" ? "A!" : ""),
+    } as any;
+    expect(stateValueLabel(hass, stateObj, null, "heat_cool")).toBe("Heat/cool");
+    expect(stateValueLabel(hass, stateObj, null, "odd")).toBe("odd");
+    expect(stateValueLabel(hass, stateObj, "mode", "a")).toBe("A!");
+    expect(stateValueLabel(hass, stateObj, "mode", "odd")).toBe("odd");
+  });
+});
+
+describe("localize and localizeWsError — missing pieces", () => {
+  test("a placeholder without a value is left as written", () => {
+    expect(localize(undefined, "ui.not_a_key", "{n} of {total}", { n: "2" })).toBe("2 of {total}");
+  });
+
+  test("an error that is neither an Error nor a message is shown as text", () => {
+    expect(localizeWsError(undefined, "socket closed")).toBe("socket closed");
+    expect(localizeWsError(undefined, new Error(""))).toBe("");
+  });
+
+  test("an unknown weekday falls back to its number", () => {
+    expect(weekdayLabel(undefined, 9)).toBe("9");
+  });
 });

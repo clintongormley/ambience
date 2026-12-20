@@ -8,7 +8,7 @@ in the repository root.
 
 ```sh
 pip install -e ".[test]"   # Python deps (HA test harness, ruff, coverage)
-npm install                # Frontend deps
+npm install                # Frontend deps (Node 26, as in CI; 22.13+ and 24 also work)
 sh bin/install-hooks.sh    # Local git hooks (mirrors CI)
 ```
 

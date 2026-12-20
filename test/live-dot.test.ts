@@ -50,3 +50,34 @@ describe("ambience-live-dot", () => {
     expect(el.shadowRoot.querySelector(".popover")).toBeNull();
   });
 });
+
+describe("ambience-live-dot — keeping and dismissing the popover", () => {
+  async function open() {
+    const dot = await mount("matched", "Live now");
+    dot.shadowRoot.querySelector("button.dot").click();
+    await dot.updateComplete;
+    return dot;
+  }
+
+  test("Escape closes the popover; other keys leave it open", async () => {
+    const dot = await open();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
+    await dot.updateComplete;
+    expect(dot.shadowRoot.querySelector(".popover")).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await dot.updateComplete;
+    expect(dot.shadowRoot.querySelector(".popover")).toBeNull();
+  });
+
+  test("clicking inside the popover keeps it open and doesn't reach the row behind", async () => {
+    const dot = await open();
+    let reachedRow = false;
+    dot.addEventListener("click", () => {
+      reachedRow = true;
+    });
+    dot.shadowRoot.querySelector(".popover").click();
+    await dot.updateComplete;
+    expect(dot.shadowRoot.querySelector(".popover")).not.toBeNull();
+    expect(reachedRow).toBe(false);
+  });
+});

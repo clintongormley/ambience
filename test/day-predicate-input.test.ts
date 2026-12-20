@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import "../frontend/src/views/day-predicate-input";
 import type { DayPredicate } from "../frontend/src/types";
+import { dayPredicateError } from "../frontend/src/views/day-predicate-input";
 
 async function mount(opts: { value?: DayPredicate; dayConfig?: any } = {}): Promise<any> {
   const el: any = document.createElement("ambience-day-predicate-input");
@@ -642,5 +643,32 @@ describe("review fixes", () => {
     const el = await mount({});
     const out = el._setDatePart({ kind: "date", month: 5, day: 31 }, "month", "13");
     expect(out).toEqual({ kind: "date", month: 12, day: 31 });
+  });
+});
+
+describe("ambience-day-predicate-input — weekday pills and removal", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  test("ticking a weekday emits the days in week order", async () => {
+    el = await mount({ value: { include: [{ kind: "weekday", days: [2, 4] }], exclude: [] } });
+    const box = el.shadowRoot.querySelectorAll(".day-pill input")[0] as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event("change"));
+    expect(el.value.include).toEqual([{ kind: "weekday", days: [0, 2, 4] }]);
+  });
+
+  test("an item's remove button drops only that item", async () => {
+    const weekday = (day: number) => ({ kind: "weekday", days: [day] }) as const;
+    el = await mount({ value: { include: [weekday(1), weekday(2)], exclude: [weekday(3)] } });
+    el.shadowRoot.querySelector("button.remove").click();
+    expect(el.value).toEqual({ include: [weekday(2)], exclude: [weekday(3)] });
+  });
+
+  test("dayPredicateError passes an absent or complete predicate", () => {
+    expect(dayPredicateError(null)).toBeNull();
+    expect(dayPredicateError("any")).toBeNull();
+    expect(dayPredicateError({ include: [{ kind: "weekday", days: [1] }] })).toBeNull();
+    expect(dayPredicateError({ exclude: [{ kind: "weekday", days: [] }] })).not.toBeNull();
   });
 });

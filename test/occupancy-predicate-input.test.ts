@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 
 import "../frontend/src/views/occupancy-predicate-input";
 import type { OccupancyPredicate } from "../frontend/src/types";
@@ -193,5 +193,75 @@ describe("ambience-occupancy-predicate-input", () => {
     expect(captured.for).toEqual({ h: 0, m: 5, s: 0 });
     expect(captured.for_mode).toBe("less_than");
     el.remove();
+  });
+});
+
+describe("ambience-occupancy-predicate-input — driving the rendered controls", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  function capture(): any[] {
+    const emitted: any[] = [];
+    el.addEventListener("value-changed", (e: Event) => {
+      emitted.push((e as CustomEvent).detail.value);
+    });
+    return emitted;
+  }
+
+  function change(selector: string, value: string) {
+    const control = el.shadowRoot.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
+    control.value = value;
+    control.dispatchEvent(new Event("change"));
+  }
+
+  test("typing sensors emits the list", async () => {
+    el = await mount(null);
+    const emitted = capture();
+    change("[data-field='sensors']", "binary_sensor.a, binary_sensor.b");
+    expect(emitted).toEqual([{ sensors: ["binary_sensor.a", "binary_sensor.b"] }]);
+  });
+
+  test("the is / is-not dropdown emits negate and reflects it", async () => {
+    el = await mount({ sensors: ["binary_sensor.a"] });
+    const emitted = capture();
+    change("select.negate", "is_not");
+    expect(emitted).toEqual([{ sensors: ["binary_sensor.a"], negate: true }]);
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector("select.negate").value).toBe("is_not");
+  });
+
+  test("the Detected / Clear dropdown emits occupied:false, and drops it again", async () => {
+    el = await mount({ sensors: ["binary_sensor.a"] });
+    const emitted = capture();
+    change("select.state", "vacant");
+    change("select.state", "occupied");
+    expect(emitted).toEqual([
+      { sensors: ["binary_sensor.a"], occupied: false },
+      { sensors: ["binary_sensor.a"] },
+    ]);
+  });
+
+  test("the quant dropdown emits all, and drops it again for any", async () => {
+    const sensors = ["binary_sensor.a", "binary_sensor.b"];
+    el = await mount({ sensors });
+    const emitted = capture();
+    change("select.quant", "all");
+    change("select.quant", "any");
+    expect(emitted).toEqual([{ sensors, quant: "all" }, { sensors }]);
+  });
+
+  test("the duration control's change is folded into the predicate, not leaked raw", async () => {
+    el = await mount({ sensors: ["binary_sensor.a"] });
+    const emitted = capture();
+    el.shadowRoot.querySelector("ambience-for-duration").dispatchEvent(
+      new CustomEvent("value-changed", {
+        detail: { value: { h: 0, m: 5, s: 0, mode: "less_than" } },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    expect(emitted).toEqual([
+      { sensors: ["binary_sensor.a"], for: { h: 0, m: 5, s: 0 }, for_mode: "less_than" },
+    ]);
   });
 });

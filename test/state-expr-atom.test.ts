@@ -962,3 +962,131 @@ describe("out-of-order fetches (review fix)", () => {
     el.remove();
   });
 });
+
+describe("ambience-state-expr-atom — driving the rendered controls", () => {
+  let el: any;
+  afterEach(() => {
+    el?.remove();
+    vi.mocked(getKnownStates).mockImplementation(async () => ({ states: ["on", "off"] }));
+    vi.mocked(getKnownAttributeValues).mockImplementation(async () => ({ values: [] }));
+  });
+
+  function capture(): () => any {
+    let v: any;
+    el.addEventListener("value-changed", (e: Event) => {
+      v = (e as CustomEvent).detail.value;
+    });
+    return () => v;
+  }
+
+  function change(selector: string, value: string) {
+    const control = el.shadowRoot.querySelector(selector) as HTMLInputElement | HTMLSelectElement;
+    control.value = value;
+    control.dispatchEvent(new Event("change"));
+  }
+
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+  };
+
+  test("changing the entity keeps only the values the new entity supports", async () => {
+    vi.mocked(getKnownStates).mockImplementation(async () => ({ states: ["on", "off"] }));
+    el = await mount({ kind: "is", entity_id: "light.a", states: ["on", "dimmed"] });
+    const got = capture();
+    change("[data-field='entity']", "light.b");
+    await settle();
+    expect(got()).toMatchObject({ entity_id: "light.b", states: ["on"] });
+  });
+
+  test("changing the entity wipes the values when its states can't be fetched", async () => {
+    vi.mocked(getKnownStates).mockImplementation(async () => ({ states: ["on", "off"] }));
+    el = await mount({ kind: "is", entity_id: "light.a", states: ["on"] });
+    const got = capture();
+    vi.mocked(getKnownStates).mockRejectedValue(new Error("offline"));
+    change("[data-field='entity']", "light.b");
+    await settle();
+    expect(got()).toMatchObject({ entity_id: "light.b", states: [] });
+  });
+
+  test("typing an attribute emits it", async () => {
+    el = await mount({ kind: "is", entity_id: "light.a", states: ["on"] });
+    const got = capture();
+    change("[data-field='attribute']", "effect");
+    expect(got()).toMatchObject({ entity_id: "light.a", attribute: "effect" });
+  });
+
+  test("choosing 'is not' emits the new comparison and keeps the values", async () => {
+    el = await mount({ kind: "is", entity_id: "light.a", states: ["on"] });
+    const got = capture();
+    change("select[data-field='op']", "is_not");
+    expect(got()).toMatchObject({ kind: "is_not", states: ["on"] });
+  });
+
+  test("the value rows edit in place, append from the add row, and drop when cleared", async () => {
+    el = await mount({ kind: "is", entity_id: "light.a", states: ["on"] });
+    const got = capture();
+    change(".value-row[data-row='0'] input", "off");
+    expect(got().states).toEqual(["off"]);
+    el.value = got();
+    await settle();
+    change(".value-row[data-row='-1'] input", "unknown");
+    expect(got().states).toEqual(["off", "unknown"]);
+    el.value = got();
+    await settle();
+    change(".value-row[data-row='0'] input", "");
+    expect(got().states).toEqual(["unknown"]);
+  });
+
+  test("the duration control's change is folded into the atom, not leaked raw", async () => {
+    el = await mount({ kind: "is", entity_id: "light.a", states: ["on"] });
+    const emitted: any[] = [];
+    el.addEventListener("value-changed", (e: Event) => emitted.push((e as CustomEvent).detail));
+    const duration = el.shadowRoot.querySelector("ambience-for-duration");
+    const send = (value: unknown) =>
+      duration.dispatchEvent(
+        new CustomEvent("value-changed", { detail: { value }, bubbles: true, composed: true }),
+      );
+    send({ h: 0, m: 5, s: 0, mode: "less_than" });
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0].value).toMatchObject({
+      entity_id: "light.a",
+      for: { h: 0, m: 5, s: 0 },
+      for_mode: "less_than",
+    });
+    send(null);
+    expect(emitted).toHaveLength(2);
+    expect(emitted[1].value.for ?? null).toBeNull();
+    expect(emitted[1].value.for_mode ?? null).toBeNull();
+  });
+
+  test("a failed attribute-value fetch leaves no stale suggestions", async () => {
+    vi.mocked(getKnownAttributeValues).mockResolvedValue({ values: ["rainbow"] });
+    el = await mount({ kind: "is", entity_id: "light.a", attribute: "effect", states: [] });
+    expect(el._knownAttributeValues).toEqual(["rainbow"]);
+    vi.mocked(getKnownAttributeValues).mockRejectedValue(new Error("offline"));
+    el.value = { kind: "is", entity_id: "light.a", attribute: "source", states: [] };
+    await el.updateComplete;
+    await settle();
+    expect(el._knownAttributeValues).toEqual([]);
+  });
+
+  test("a stale attribute-value rejection doesn't wipe the current suggestions", async () => {
+    let rejectOld!: (e: Error) => void;
+    vi.mocked(getKnownAttributeValues).mockImplementation(
+      (_h: unknown, _e: string, attr: string) =>
+        attr === "effect"
+          ? new Promise((_, reject) => {
+              rejectOld = reject;
+            })
+          : Promise.resolve({ values: ["hdmi"] }),
+    );
+    el = await mount({ kind: "is", entity_id: "light.a", attribute: "effect", states: [] });
+    el.value = { kind: "is", entity_id: "light.a", attribute: "source", states: [] };
+    await el.updateComplete;
+    await settle();
+    rejectOld(new Error("late"));
+    await settle();
+    expect(el._knownAttributeValues).toEqual(["hdmi"]);
+  });
+});

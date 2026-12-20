@@ -1,16 +1,21 @@
 import { describe, expect, test } from "vitest";
 import { AMBIENCE_STRINGS_BY_LOCALE } from "../frontend/src/i18n-data";
 import {
+  fmtLuxBand,
+  formatArgValue,
   sceneDisplayName,
+  selectorUnit,
   summariseAction,
   summariseBlocker,
   summariseCondition,
   summariseDay,
+  summariseLux,
   summariseOccupancy,
   summarisePeople,
   summariseScript,
   summariseState,
   summariseSun,
+  summariseTemplate,
   summariseTimeOfDay,
   summariseUnavailable,
   summariseWeather,
@@ -2384,5 +2389,104 @@ describe("sensor and people summaries are translated", () => {
     const text = summariseUnavailable(pred, { hass: de });
     expect(text).toContain("Mindestens eines von (");
     expect(text).toContain("ist nicht verfügbar");
+  });
+});
+
+describe("summaries of partial, empty and unusual values", () => {
+  const ctx = { hass: noLocalize };
+
+  test("template: the template text, (any) when absent, and the raw value otherwise", () => {
+    expect(summariseTemplate({ template: "{{ a }}" }, ctx)).toBe("{{ a }}");
+    expect(summariseTemplate(null, ctx)).toBe("(any)");
+    expect(summariseTemplate("legacy" as any, ctx)).toBe("legacy");
+  });
+
+  test("occupancy and lux without sensors read as any", () => {
+    expect(summariseOccupancy({ sensors: [] }, ctx)).toBe("any");
+    expect(summariseLux({ sensors: [] }, ctx)).toBe("any");
+    expect(summariseLux(null as any, ctx)).toBe("any");
+  });
+
+  test.each([
+    [50, 300, "50–300 lx"],
+    [null, 10, "<10 lx"],
+    [1000, null, "≥1000 lx"],
+    [null, null, "any lux"],
+  ])("lux band %s..%s reads %s", (min, max, expected) => {
+    expect(fmtLuxBand(min, max)).toBe(expected);
+  });
+
+  test("weather with only groups or only thresholds", () => {
+    expect(summariseWeather({ groups: ["very_wet"] } as any, ctx)).toBe("Very Wet");
+    const threshold = { attribute: "temperature", op: "<", value: 5 };
+    expect(summariseWeather({ thresholds: [threshold] } as any, ctx)).toBe("Temperature < 5");
+  });
+
+  test("sun with an empty elevation and no azimuth reads as any", () => {
+    expect(summariseSun({ elevation: {} } as SunPredicate, ctx)).toBe("any");
+  });
+
+  test("a zero-length 'for' is left out of the state summary", () => {
+    const atom = { kind: "is", entity_id: "light.a", states: ["on"], for: { h: 0, m: 0, s: 0 } };
+    expect(summariseState(atom as StatePredicate, ctx)).not.toContain("for");
+  });
+
+  test("a numeric comparison without a threshold shows no value", () => {
+    const atom = { kind: ">", entity_id: "sensor.a", states: [] };
+    expect(summariseState(atom as StatePredicate, ctx).trim()).toMatch(/>$/);
+  });
+
+  test("selectorUnit reads the unit, ignoring selectors without one", () => {
+    expect(selectorUnit({ number: { unit_of_measurement: "%" } })).toBe("%");
+    expect(selectorUnit({ text: null })).toBeUndefined();
+    expect(selectorUnit(undefined)).toBeUndefined();
+  });
+
+  test("an argument that targets an area, not entities, is shown in full", () => {
+    expect(formatArgValue(noLocalize, { area_id: "den" })).toBe('{"area_id":"den"}');
+  });
+
+  test("a target count ignores ids without a domain", () => {
+    const action = (entity_ids: string[]): ActionSpec => ({
+      service: "x.y",
+      entity_ids,
+      params: {},
+    });
+    expect(summariseAction(action(["orphan"]), ctx)).toContain("1 target");
+    expect(summariseAction(action(["orphan", "stray"]), ctx)).toContain("2 targets");
+    expect(summariseAction(action(["orphan", "light.a"]), ctx)).toContain("2 lights");
+  });
+});
+
+describe("summariseBlocker — nested state logic", () => {
+  const ctx = { hass: noLocalize };
+  const is = (id: string) => ({ kind: "is", entity_id: `light.${id}`, states: ["on"] });
+  const isNot = (id: string) => ({ ...is(id), kind: "is_not" });
+  const and = (...items: unknown[]) => ({ kind: "and", items });
+  const or = (...items: unknown[]) => ({ kind: "or", items });
+  const not = (item: unknown) => ({ kind: "not", item });
+  const summary = (state: unknown) =>
+    summariseBlocker({ name: "x", when: { state }, actions: [] }, ctx);
+
+  test("a double negation stays a guard, not a release", () => {
+    expect(summary(not(isNot("a")))).toBe("Block while NOT light.a is not on");
+  });
+
+  test("an OR of negations inside an OR releases when all of them hold", () => {
+    expect(summary(or(is("c"), or(isNot("a"), isNot("b"))))).toBe(
+      "Block while light.c is on OR until (light.a is on AND light.b is on)",
+    );
+  });
+
+  test("an AND nested in an OR is bracketed", () => {
+    expect(summary(or(and(is("a"), is("b")), is("c")))).toBe(
+      "Block while (light.a is on AND light.b is on) OR light.c is on",
+    );
+  });
+
+  test("a negated atom inside a nested AND reads as 'is NOT'", () => {
+    expect(summary(or(and(not(is("a")), is("b")), is("c")))).toBe(
+      "Block while (light.a is NOT on AND light.b is on) OR light.c is on",
+    );
   });
 });

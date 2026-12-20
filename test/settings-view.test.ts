@@ -172,4 +172,19 @@ describe("ambience-settings-view", () => {
     // the nav must NOT be inside the scrolling content region
     expect(content!.querySelector("nav")).toBeNull();
   });
+
+  test("the Categories tab can be reopened after visiting another tab", async () => {
+    el = await mount();
+    const tab = (label: string) =>
+      [...el.shadowRoot.querySelectorAll("nav button")].find((b: any) =>
+        b.textContent.includes(label),
+      ) as HTMLButtonElement;
+    tab("Conditions").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector("ambience-categories-settings")).toBeNull();
+    tab("Categories").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector("ambience-categories-settings")).not.toBeNull();
+    expect(tab("Categories").classList.contains("active")).toBe(true);
+  });
 });

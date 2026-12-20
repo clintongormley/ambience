@@ -173,3 +173,44 @@ describe("ambience-weather-config", () => {
     expect(text).toContain("Rainy"); // selected condition label
   });
 });
+
+describe("ambience-weather-config — driving the rendered controls", () => {
+  let el: any;
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => el?.remove());
+
+  async function mount() {
+    el = document.createElement("ambience-weather-config");
+    el.hass = {};
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+  }
+
+  test("typing a weather entity saves it, and clearing the field saves null", async () => {
+    await mount();
+    const input = el.shadowRoot.querySelector(".row input") as HTMLInputElement;
+    input.value = "weather.home";
+    input.dispatchEvent(new Event("change"));
+    expect(saveWeatherConfig).toHaveBeenLastCalledWith(el.hass, "weather.home", expect.any(Array));
+    await el.updateComplete;
+    input.value = "";
+    input.dispatchEvent(new Event("change"));
+    expect(saveWeatherConfig).toHaveBeenLastCalledWith(el.hass, null, expect.any(Array));
+  });
+
+  test("the add button appends a group that can be renamed in place", async () => {
+    await mount();
+    el.shadowRoot.querySelector("button.add").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelectorAll(".group")).toHaveLength(3);
+    const label = el.shadowRoot.querySelector(".group .body input") as HTMLInputElement;
+    label.value = "Stormy";
+    label.dispatchEvent(new Event("change"));
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelectorAll(".group-header")[2].textContent).toContain("Stormy");
+    const saved = vi.mocked(saveWeatherConfig).mock.lastCall![2];
+    expect(saved.map((g) => g.label)).toEqual(["Sunny", "Wet", "Stormy"]);
+  });
+});

@@ -214,3 +214,14 @@ describe("computeImportPreview (replace)", () => {
     expect(preview.resultConfig.scenes.map((s) => s.name)).toEqual(["Old A", "Old B", "New"]);
   });
 });
+
+describe("parseImport — malformed parts", () => {
+  test("rejects a scope or scene that isn't an object", () => {
+    expect(() => parseImport("ambience_import: 1\nscope: house\nscenes: []")).toThrow(
+      /`scope` must be an object/,
+    );
+    expect(() =>
+      parseImport("ambience_import: 1\nscope: { kind: house }\nscenes: [Evening]"),
+    ).toThrow(/Scene 1 must be an object/);
+  });
+});

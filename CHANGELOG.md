@@ -8,6 +8,18 @@ adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Security
+
+- Updated the library that reads YAML in the panel (`js-yaml`, now 4.3.3). A
+    specially made configuration, pasted or imported into Ambience, could freeze
+    the browser tab.
+
+### Fixed
+
+- When an import is refused and then works on a second try, the old error
+    message no longer stays on screen beside the success message. The same now
+    holds when downloading the AI bundle fails and then works.
+
 ## [1.4.0] - 2026-11-27
 
 ### Fixed

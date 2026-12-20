@@ -516,3 +516,105 @@ describe("YAML editor event containment (review fix)", () => {
     expect(emitted).toEqual([{ script: "script.foo", args: { k: 7 } }]);
   });
 });
+
+describe("ambience-script-predicate-input — driving the rendered controls", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  const hass: HassStub = { services: { script: { foo: { fields: { level: {} } }, bar: {} } } };
+
+  function capture(): any[] {
+    const emitted: any[] = [];
+    el.addEventListener("value-changed", (e: Event) => {
+      emitted.push((e as CustomEvent).detail.value);
+    });
+    return emitted;
+  }
+
+  function tab(label: string): HTMLButtonElement {
+    return [...el.shadowRoot.querySelectorAll(".tabs button")].find(
+      (b: any) => b.textContent.trim() === label,
+    ) as HTMLButtonElement;
+  }
+
+  // A test above registers a stand-in <ha-code-editor>, which then replaces the
+  // plain textarea for the rest of this file; these tests work with either.
+  const yamlEditor = () => el.shadowRoot.querySelector("textarea, ha-code-editor");
+
+  async function typeYaml(yaml: string): Promise<void> {
+    if (!yamlEditor()) tab("YAML").click();
+    await el.updateComplete;
+    const editor = yamlEditor();
+    editor.value = yaml;
+    // The textarea reports typing with "input", <ha-code-editor> with "value-changed".
+    if (editor.localName === "textarea") editor.dispatchEvent(new Event("input"));
+    else editor.dispatchEvent(new CustomEvent("value-changed", { detail: { value: yaml } }));
+    await el.updateComplete;
+  }
+
+  test("choosing a script emits it, and choosing (none) emits null", async () => {
+    el = await mount(null, hass);
+    const emitted = capture();
+    const select = el.shadowRoot.querySelector("select") as HTMLSelectElement;
+    select.value = "script.bar";
+    select.dispatchEvent(new Event("change"));
+    select.value = "";
+    select.dispatchEvent(new Event("change"));
+    expect(emitted).toEqual([{ script: "script.bar", args: {} }, null]);
+  });
+
+  test("editing an argument field emits it beside the other args and triggers", async () => {
+    el = await mount({ script: "script.foo", args: { other: 1 }, triggers: ["light.a"] }, hass);
+    const emitted = capture();
+    const input = el.shadowRoot.querySelector(".args input") as HTMLInputElement;
+    input.value = "7";
+    input.dispatchEvent(new Event("change"));
+    expect(emitted).toEqual([
+      { script: "script.foo", args: { other: 1, level: "7" }, triggers: ["light.a"] },
+    ]);
+  });
+
+  test("the tabs switch between the form and a YAML view of the predicate", async () => {
+    el = await mount({ script: "script.foo", args: { level: 3 } }, hass);
+    tab("YAML").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".args")).toBeNull();
+    expect(yamlEditor().value).toContain("level: 3");
+    tab("Form").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".args")).not.toBeNull();
+    expect(yamlEditor()).toBeNull();
+  });
+
+  test.each([
+    ["a bare list", "- script.foo\n", "Expected an object"],
+    ["a bare word", "hello\n", "Expected an object"],
+    ["args that aren't an object", "script: script.foo\nargs: [1]\n", "`args` must be an object"],
+    ["null args", "script: script.foo\nargs: null\n", "`args` must be an object"],
+    ["triggers that aren't a list", "script: script.foo\ntriggers: a\n", "`triggers` must be"],
+    ["non-string triggers", "script: script.foo\ntriggers: [a, 1]\n", "`triggers` must be"],
+  ])("YAML with %s shows an error and emits nothing", async (_name, yaml, message) => {
+    el = await mount({ script: "script.foo", args: {} }, hass);
+    const emitted = capture();
+    await typeYaml(yaml);
+    expect(el.shadowRoot.querySelector(".error").textContent).toContain(message);
+    expect(emitted).toEqual([]);
+  });
+
+  test("YAML without args emits empty args and keeps the triggers", async () => {
+    el = await mount({ script: "script.foo", args: { level: 3 } }, hass);
+    const emitted = capture();
+    await typeYaml("script: script.bar\ntriggers: [light.a]\n");
+    expect(emitted).toEqual([{ script: "script.bar", args: {}, triggers: ["light.a"] }]);
+  });
+
+  test("emptying the YAML clears an earlier error and emits null", async () => {
+    el = await mount({ script: "script.foo", args: {} }, hass);
+    const emitted = capture();
+    await typeYaml("- nope\n");
+    expect(tab("Form").disabled).toBe(true);
+    await typeYaml("");
+    expect(el._yamlError).toBeNull();
+    expect(emitted).toEqual([null]);
+  });
+});

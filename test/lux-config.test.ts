@@ -151,3 +151,25 @@ describe("error handling (review fixes)", () => {
     expect(el.shadowRoot.textContent).toContain("save boom");
   });
 });
+
+describe("ambience-lux-config — editing and cancelling a custom range", () => {
+  let el: any;
+  afterEach(() => {
+    el?.remove();
+    vi.clearAllMocks();
+  });
+
+  test("the edit button opens that range's definition; cancel closes without saving", async () => {
+    el = await mount({ ...baseView, custom: { cosy: { min: 5, max: 40, label: "Cosy" } } });
+    el.shadowRoot.querySelector(".row.custom button[title='Edit']").click();
+    await el.updateComplete;
+    const modal = el.shadowRoot.querySelector("ambience-lux-edit-modal");
+    expect(modal.existingId).toBe("cosy");
+    expect(modal.initial).toEqual({ min: 5, max: 40, label: "Cosy" });
+    await modal.updateComplete;
+    modal.shadowRoot.querySelector(".actions button").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector("ambience-lux-edit-modal")).toBeNull();
+    expect(api.saveLuxRanges).not.toHaveBeenCalled();
+  });
+});

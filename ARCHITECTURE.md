@@ -121,7 +121,8 @@ The Ambience panel is a **Lit + TypeScript** single-page application.
 - The compiled bundles are **checked into the repository**, so Marketplace and
     HACS installations require no build step.
 
-To rebuild after frontend changes:
+To rebuild after frontend changes, or an update to `js-yaml`, `lit` (or the
+packages `lit` brings in) or `esbuild`:
 
 ```sh
 npm install   # once per worktree
@@ -130,7 +131,7 @@ npm run build
 
 A **`build-check`** script (run in CI) performs a fresh build and diffs it
 against the committed bundle. The CI gate fails if they diverge — keep the
-committed bundle in sync with every frontend change.
+committed bundle in sync with every such change.
 
 The bundler is configured in `esbuild.config.mjs`. TypeScript settings live in
 `tsconfig.json`.

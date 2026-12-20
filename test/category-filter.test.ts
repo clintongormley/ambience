@@ -180,4 +180,24 @@ describe("<ambience-category-filter>", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector(".category-filter-menu")).toBeNull();
   });
+
+  test("choosing 'All categories' clears an active filter", async () => {
+    const filter = await mount(cats);
+    el = filter;
+    const events: string[] = [];
+    filter.addEventListener("ambience-filter-changed", (e) =>
+      events.push((e as CustomEvent<{ category: string }>).detail.category),
+    );
+    const pick = async (index: number) => {
+      filter.shadowRoot!.querySelector<HTMLButtonElement>(".category-filter-trigger")!.click();
+      await filter.updateComplete;
+      filter.shadowRoot!.querySelectorAll<HTMLElement>(".category-filter-option")[index].click();
+      await filter.updateComplete;
+    };
+    await pick(2);
+    await pick(0);
+    expect(events).toEqual(["b", ""]);
+    const trigger = filter.shadowRoot!.querySelector(".category-filter-trigger")!;
+    expect(trigger.textContent).toContain("All categories");
+  });
 });

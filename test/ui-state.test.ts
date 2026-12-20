@@ -258,3 +258,20 @@ describe("ui-state persistence", () => {
     });
   });
 });
+
+describe("ui-state with browser storage blocked", () => {
+  beforeEach(() => window.localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  test("reads fall back to 'no filter' and 'not dismissed'", () => {
+    setFilterCategory("lighting");
+    setFadoNoticeDismissed("install-1");
+    expect(getFilterCategory()).toBe("lighting");
+    expect(getFadoNoticeDismissed("install-1")).toBe(true);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(getFilterCategory()).toBe("");
+    expect(getFadoNoticeDismissed("install-1")).toBe(false);
+  });
+});

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as api from "../frontend/src/api.js";
 import { ScopeStore } from "../frontend/src/views/scope-store.js";
 
@@ -122,3 +122,29 @@ function snapForArea(id: string, opts: { is_self: boolean }) {
     is_self: opts.is_self,
   };
 }
+
+describe("ScopeStore undo / redo failures", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(["undo", "redo"] as const)(
+    "a failed %s reports the error and changes nothing",
+    async (op) => {
+      vi.spyOn(api, `${op}Change`).mockRejectedValue(new Error("nothing left"));
+      const { store } = makeStore();
+      const before = { scenes: [{ name: "A", category: "general" }] } as any;
+      store.setConfig({ kind: "area", id: "a" }, before);
+      await store[op]();
+      expect(store.error).toContain("nothing left");
+      expect(store.getConfig({ kind: "area", id: "a" })).toBe(before);
+    },
+  );
+
+  it.each(["undo", "redo"] as const)("an %s the server refuses changes nothing", async (op) => {
+    vi.spyOn(api, `${op}Change`).mockResolvedValue({ ok: false } as any);
+    const { store, host } = makeStore();
+    host.requestUpdate.mockClear();
+    await store[op]();
+    expect(store.error).toBe("");
+    expect(store.areaConfigs.size).toBe(0);
+  });
+});

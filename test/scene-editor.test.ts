@@ -1079,15 +1079,34 @@ describe("ambience-scene-editor — action picker from exposed-actions list", ()
 
 describe("ambience-scene-editor — script condition YAML", () => {
   let el: any;
+  let saved: any[];
   afterEach(() => el?.remove());
 
-  test.each([
-    ["empty", ""],
-    ["invalid", "script: [unclosed"],
-  ])("%s YAML blocks saving until it is fixed", async (_label, text) => {
+  const slot = (id = "script") =>
+    el.shadowRoot.querySelector(`.slot[data-slot-id="${id}"]`) as HTMLElement;
+  const scriptInput = (): any =>
+    (slot().querySelector("ambience-condition-input") as any)?.shadowRoot.querySelector(
+      "ambience-script-predicate-input",
+    );
+  const yamlText = () => scriptInput()?.shadowRoot.querySelector("textarea")?.value;
+
+  async function save(): Promise<void> {
+    (el.shadowRoot.querySelector(".actions-bar .primary") as HTMLButtonElement).click();
+    await el.updateComplete;
+  }
+
+  async function typeYaml(text: string): Promise<void> {
+    const input = scriptInput();
+    input._onYamlInput(text);
+    await input.updateComplete;
+    await el.updateComplete;
+  }
+
+  /** Mount a scene with a Script condition and open it on its YAML tab. */
+  async function openScriptYaml(otherConditions: Scene["when"] = {}): Promise<void> {
     el = await mount({
       name: "t",
-      when: { script: { script: "script.foo", args: {} } },
+      when: { ...otherConditions, script: { script: "script.foo", args: {} } },
       actions: [{ service: "script.foo", entity_ids: [], params: {} }],
     });
     el.conditions = [
@@ -1101,32 +1120,83 @@ describe("ambience-scene-editor — script condition YAML", () => {
       },
     ];
     await el.updateComplete;
-    const saved: any[] = [];
+    saved = [];
     el.addEventListener("save-scene", (e: Event) => saved.push((e as CustomEvent).detail.scene));
-    const slot = () => el.shadowRoot.querySelector('.slot[data-slot-id="script"]') as HTMLElement;
-    slot()
-      .querySelector(".summary")!
-      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await el.updateComplete;
-    const conditionInput: any = slot().querySelector("ambience-condition-input");
-    await conditionInput.updateComplete;
-    const input = conditionInput.shadowRoot.querySelector("ambience-script-predicate-input");
-    await input.updateComplete;
-    input._setMode("yaml");
-    const save = () =>
-      (el.shadowRoot.querySelector(".actions-bar .primary") as HTMLButtonElement).click();
+    await openSlot(el, "script");
+    await (slot().querySelector("ambience-condition-input") as any).updateComplete;
+    await scriptInput().updateComplete;
+    scriptInput()._setMode("yaml");
+    await scriptInput().updateComplete;
+  }
 
-    input._onYamlInput(text);
-    await el.updateComplete;
-    save();
-    await el.updateComplete;
+  test.each([
+    ["empty", ""],
+    ["invalid", "script: [unclosed"],
+  ])("%s YAML blocks saving until it is fixed", async (_label, text) => {
+    await openScriptYaml();
+
+    await typeYaml(text);
+    await save();
     expect(saved).toEqual([]);
     expect(slot().querySelector(".error")?.textContent).toContain("error in this condition");
 
-    input._onYamlInput("script: script.foo\nargs: { k: 2 }\n");
-    await el.updateComplete;
-    save();
+    await typeYaml("script: script.foo\nargs: { k: 2 }\n");
+    await save();
     expect(saved.map((s) => s.when.script)).toEqual([{ script: "script.foo", args: { k: 2 } }]);
+  });
+
+  test("saving with a duplicate name too keeps the broken YAML open until it is fixed", async () => {
+    await openScriptYaml();
+    el.takenNames = new Map([["area:living_room\u0000", new Set(["t"])]]);
+    await typeYaml("script: [unclosed");
+
+    await save();
+    expect(saved).toEqual([]);
+    expect(slot().classList.contains("expanded")).toBe(true);
+    expect(yamlText()).toBe("script: [unclosed");
+    expect(slot().querySelector(".error")?.textContent).toContain("error in this condition");
+
+    await typeYaml("script: script.foo\nargs: { k: 2 }\n");
+    await save();
+    expect(saved).toEqual([]);
+    expect(slot("name").querySelector(".error")?.textContent).toContain("already exists");
+
+    el._setName("other");
+    await save();
+    expect(saved.map((s) => [s.name, s.when.script])).toEqual([
+      ["other", { script: "script.foo", args: { k: 2 } }],
+    ]);
+  });
+
+  test("removing an earlier condition keeps the broken YAML and its error", async () => {
+    await openScriptYaml({ mode: "x" });
+    await typeYaml("script: [unclosed");
+    const before = scriptInput();
+
+    (slot("mode").querySelector(".remove") as HTMLElement).click();
+    await el.updateComplete;
+    expect(slot("mode")).toBeNull();
+    expect(scriptInput() === before).toBe(true);
+    expect(yamlText()).toBe("script: [unclosed");
+    await save();
+    expect(saved).toEqual([]);
+    expect(slot().querySelector(".error")?.textContent).toContain("error in this condition");
+
+    await typeYaml("script: script.foo\nargs: { k: 2 }\n");
+    await save();
+    expect(saved.map((s) => s.when)).toEqual([
+      { script: { script: "script.foo", args: { k: 2 } } },
+    ]);
+  });
+
+  test("broken YAML can't be closed by clicking the condition's own summary", async () => {
+    await openScriptYaml();
+    await typeYaml("script: [unclosed");
+
+    await openSlot(el, "script");
+    expect(slot().classList.contains("expanded")).toBe(true);
+    expect(yamlText()).toBe("script: [unclosed");
+    expect(slot().querySelector(".error")?.textContent).toContain("error in this condition");
   });
 });
 

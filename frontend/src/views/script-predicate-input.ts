@@ -70,18 +70,21 @@ export class AmbienceScriptPredicateInput extends LitElement {
   override willUpdate(changed: Map<string, unknown>) {
     super.willUpdate?.(changed);
     if (changed.has("value")) {
-      // Keep the YAML buffer in sync with externally-driven value changes
-      // (e.g. picker change while in form mode).
+      // In form mode, keep the YAML buffer in sync with the value; in YAML mode
+      // it holds what the user typed.
       if (this._mode === "form") this._yamlText = yamlDump(this.value ?? {});
     }
   }
 
   override connectedCallback() {
     super.connectedCallback();
-    this._yamlText = yamlDump(this.value ?? {});
+    if (!this.hasUpdated) this._yamlText = yamlDump(this.value ?? {});
+    // Always report, so the scene editor never keeps an error from an earlier input.
+    emitRenderInvalid(this, this._yamlError);
   }
 
   _setMode(mode: "form" | "yaml") {
+    if (mode === this._mode) return;
     if (mode === "form" && this._yamlError !== null) return; // blocked while invalid
     if (mode === "yaml") this._yamlText = yamlDump(this.value ?? {});
     this._mode = mode;

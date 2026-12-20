@@ -292,6 +292,18 @@ describe("ambience-script-predicate-input — YAML mode", () => {
     expect(errors).toEqual([expect.stringContaining("unclosed"), null]);
   });
 
+  test("a newly mounted input reports once that it has no error", async () => {
+    const errors: (string | null)[] = [];
+    const record = (e: Event) => errors.push((e as CustomEvent).detail.error);
+    document.body.addEventListener("render-invalid-changed", record);
+    try {
+      el = await mount({ script: "script.foo", args: {} }, { services: { script: { foo: {} } } });
+    } finally {
+      document.body.removeEventListener("render-invalid-changed", record);
+    }
+    expect(errors).toEqual([null]);
+  });
+
   test("picking another script replaces invalid YAML and clears its error", async () => {
     el = await mount(
       { script: "script.foo", args: {} },
@@ -684,5 +696,33 @@ describe("ambience-script-predicate-input — driving the rendered controls", ()
     await typeYaml("");
     expect(tab("Form").disabled).toBe(true);
     expect(emitted).toEqual([]);
+  });
+
+  test("clicking the YAML tab while it is active keeps the typed text", async () => {
+    el = await mount({ script: "script.foo", args: {} }, hass);
+    await typeYaml("script: [unclosed");
+    tab("YAML").click();
+    await el.updateComplete;
+    expect(yamlEditor().value).toBe("script: [unclosed");
+    expect(el.shadowRoot.querySelector(".error")?.textContent).toContain("unclosed");
+  });
+
+  test("removing the input and putting it back keeps invalid YAML and reports its error", async () => {
+    el = await mount({ script: "script.foo", args: {} }, hass);
+    await typeYaml("script: [unclosed");
+    const shown = el.shadowRoot.querySelector(".error").textContent;
+    const errors: (string | null)[] = [];
+    const record = (e: Event) => errors.push((e as CustomEvent).detail.error);
+    document.body.addEventListener("render-invalid-changed", record);
+    try {
+      el.remove();
+      document.body.appendChild(el);
+      await el.updateComplete;
+    } finally {
+      document.body.removeEventListener("render-invalid-changed", record);
+    }
+    expect.soft(yamlEditor().value).toBe("script: [unclosed");
+    expect.soft(el.shadowRoot.querySelector(".error")?.textContent).toBe(shown);
+    expect.soft(errors).toEqual([shown]);
   });
 });

@@ -1,5 +1,6 @@
 import { css, html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
 import type { HassConnection } from "../api.js";
 import { categorySwatch, categorySwatchStyles } from "../category-swatch.js";
 import { conditionDocPath } from "../docs.js";
@@ -73,7 +74,7 @@ function sameScope(a?: Scope, b?: Scope): boolean {
 // backend rejects (or silently never matches). The input widgets only mount
 // when their slot is expanded, so the save gate must catch never-opened slots
 // here — `render-invalid-changed` can't see them. One entry per condition
-// that needs it; everything else is valid by construction.
+// that needs it.
 const STRUCTURAL_VALIDATORS: Record<
   string,
   (pred: unknown, hass?: HassConnection) => string | null
@@ -345,10 +346,10 @@ export class AmbienceSceneEditor extends LitElement {
 
   /**
    * Last-known error reported by a condition's input widget, keyed by condition
-   * name (via the `render-invalid-changed` event — the template condition is the
-   * first emitter, but the channel is condition-agnostic). A present entry means
-   * that condition is invalid, so closing/saving its slot is blocked until it's
-   * fixed. Not reactive: it's read during the `_showError`-gated render.
+   * name (via the `render-invalid-changed` event, sent by the template, state
+   * and script inputs). A present entry means that condition is invalid, so
+   * closing/saving its slot is blocked until it's fixed. Not reactive: it's read
+   * during the `_showError`-gated render.
    */
   private _conditionError: Map<string, string> = new Map();
 
@@ -707,9 +708,10 @@ export class AmbienceSceneEditor extends LitElement {
    * data, or null if valid.
    *
    * - Name slot: must be unique within the scope + category (see `_nameError`).
-   * - Condition slots: predicates are valid by construction, with one exception —
-   *   the people condition's "X of:" modes carry a `who` array that must not be
-   *   empty (an unfinished selection). A present-but-empty `who` is the error.
+   * - Condition slots: the people condition's "X of:" modes must not have an
+   *   empty `who`; conditions in `STRUCTURAL_VALIDATORS` must pass their check;
+   *   and no condition may have an error reported by its input
+   *   (`_conditionError`).
    * - Action slots: must have at least one target. Per-field required-ness
    *   is enforced by ha-form / native browser validation inside the slot;
    *   the scene-editor only guards the cross-cutting "you forgot to pick a
@@ -723,7 +725,7 @@ export class AmbienceSceneEditor extends LitElement {
     if (slot.kind === "name") return this._nameError();
     if (slot.kind === "condition") {
       // People empty-selection case: an "X of:" mode (who key present) with
-      // zero people ticked. Other conditions are valid by construction.
+      // zero people ticked.
       const pred = this._draft?.when[slot.id];
       if (_isEmptyWhoPredicate(pred)) {
         return localize(this.hass, "ui.people_select_one", "Select at least one person");
@@ -1288,29 +1290,21 @@ export class AmbienceSceneEditor extends LitElement {
     if (!this._draft) return;
     // Re-validate every slot through the same gate used for closing/collapsing.
     // Collapsed or loaded-from-storage slots are never opened, so this is the
-    // only place they're checked — block on the first error and re-open the
-    // offending slot with its message shown.
-    if (this._nameError() !== null) {
+    // only place they're checked. Stay on the open slot if it has an error:
+    // leaving it would discard what the user typed there.
+    const { when: conditions, actions } = this._draft;
+    const slots: Exclude<OpenSlot, null>[] = [
+      { kind: "name" },
+      ...Object.keys(conditions)
+        .filter((id) => conditions[id] != null)
+        .map((id) => ({ kind: "condition" as const, id })),
+      ...actions.map((_, idx) => ({ kind: "action" as const, idx })),
+    ];
+    const invalid = slots.filter((slot) => this._validationError(slot) !== null);
+    if (invalid.length > 0) {
       this._showError = true;
-      this._open = { kind: "name" };
+      this._open = invalid.find((slot) => this._isOpen(slot)) ?? invalid[0];
       return;
-    }
-    for (const id of Object.keys(this._draft.when)) {
-      if (
-        this._draft.when[id] != null &&
-        this._validationError({ kind: "condition", id }) !== null
-      ) {
-        this._showError = true;
-        this._open = { kind: "condition", id };
-        return;
-      }
-    }
-    for (let idx = 0; idx < this._draft.actions.length; idx++) {
-      if (this._validationError({ kind: "action", idx }) !== null) {
-        this._showError = true;
-        this._open = { kind: "action", idx };
-        return;
-      }
     }
     // Defense in depth: a condition set to "any" should not persist as a null
     // predicate in storage. _setPredicate already deletes on null for live
@@ -1376,7 +1370,11 @@ export class AmbienceSceneEditor extends LitElement {
           ${this._renderDescriptionSlot()}
 
           <h3>${localize(this.hass, "ui.when_heading", "When")}</h3>
-          ${visibleConditions.map((m) => this._renderConditionRow(m))}
+          ${repeat(
+            visibleConditions,
+            (m) => m.name,
+            (m) => this._renderConditionRow(m),
+          )}
           ${this._renderAddCondition()}
 
           <h3>${localize(this.hass, "ui.actions_heading", "Actions")}</h3>

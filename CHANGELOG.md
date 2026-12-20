@@ -23,7 +23,8 @@ adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
     and closes the box, so you can clear it and type something new. A scene can
     no longer be saved while that YAML is empty or has an error: before, an
     empty box saved the scene without its condition, and an error was ignored
-    and the last valid version was saved instead.
+    and the last valid version was saved instead. Clicking the YAML tab again,
+    or removing another condition, no longer discards what you typed there.
 
 ## [1.4.0] - 2026-11-27
 

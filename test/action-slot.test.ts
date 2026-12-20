@@ -1544,3 +1544,30 @@ describe("ambience-action-slot", () => {
     expect(vi.mocked(api.getServiceSchema)).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ambience-action-slot — a field's clear button", () => {
+  let el: any;
+  afterEach(() => {
+    el?.remove();
+    vi.mocked(api.getServiceSchema).mockReset();
+  });
+
+  test("clears only its own field", async () => {
+    el = await mount({
+      exposed: {
+        id: "light.turn_on",
+        label: "",
+        visible_fields: ["brightness", "transition"],
+        defaults: {},
+      },
+      schema: {
+        target: null,
+        fields: { brightness: { selector: {} }, transition: { selector: {} } },
+      } as any,
+      params: { brightness: 40, transition: 2 },
+    });
+    const get = captureEvent(el, "params-changed");
+    el.shadowRoot.querySelector("[data-clear='brightness']").click();
+    expect(get()).toEqual({ params: { transition: 2 } });
+  });
+});

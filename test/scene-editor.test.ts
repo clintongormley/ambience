@@ -2639,3 +2639,22 @@ describe("ambience-scene-editor — cross-tab conflict dialog", () => {
     expect(el.shadowRoot.querySelector(".conflict-dialog")).toBeTruthy();
   });
 });
+
+describe("ambience-scene-editor — removing the open condition", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  test("its row goes, and adding it back starts empty", async () => {
+    el = await mount({ name: "test", when: { mode: "movie" }, actions: [] });
+    await openSlot(el, "mode");
+    el.shadowRoot.querySelector('[data-slot-id="mode"] button.remove').click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector('[data-slot-id="mode"]')).toBeNull();
+    expect(el._open).toBeNull();
+    expect(el._draft.when).toEqual({});
+    el._addCondition("mode");
+    await el.updateComplete;
+    const input = el.shadowRoot.querySelector('[data-slot-id="mode"] ambience-condition-input');
+    expect(input.value).toBeNull();
+  });
+});

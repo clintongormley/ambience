@@ -261,3 +261,79 @@ describe("ambience-categories-settings", () => {
     expect(el.shadowRoot.querySelector("ambience-help")).not.toBeNull();
   });
 });
+
+describe("ambience-categories-settings — editor controls", () => {
+  let el: any;
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => el?.remove());
+
+  async function openBlinds() {
+    el = document.createElement("ambience-categories-settings");
+    el.hass = {};
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    el.shadowRoot.querySelector("button.category-row").click();
+    await el.updateComplete;
+  }
+
+  async function setIcon(icon: string) {
+    const input = el.shadowRoot.querySelector("input.icon-input") as HTMLInputElement;
+    input.value = icon;
+    input.dispatchEvent(new Event("change"));
+    await el.updateComplete;
+  }
+
+  async function save() {
+    el.shadowRoot.querySelector(".modal-footer button.primary").click();
+    await el.updateComplete;
+  }
+
+  const savedBlinds = () =>
+    vi.mocked(saveCategories).mock.lastCall![1].find((c) => c.id === "blinds");
+
+  test("the icon and Save button persist the icon, which then shows on its row", async () => {
+    await openBlinds();
+    await setIcon("mdi:blinds");
+    await save();
+    expect(savedBlinds()).toMatchObject({ name: "Blinds", icon: "mdi:blinds" });
+    expect(el.shadowRoot.querySelector(".modal")).toBeNull();
+    const icon = el.shadowRoot.querySelector(".category-row .row-icon ha-icon");
+    expect(icon.getAttribute("icon")).toBe("mdi:blinds");
+  });
+
+  test("clearing the icon and colour removes both from the saved category", async () => {
+    await openBlinds();
+    await setIcon("mdi:blinds");
+    el.shadowRoot.querySelector(".swatch:not(.none)").click();
+    await el.updateComplete;
+    expect(el._editing.color).toBeTruthy();
+    await setIcon("");
+    el.shadowRoot.querySelector(".swatch.none").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".swatch.none").getAttribute("aria-pressed")).toBe("true");
+    await save();
+    expect(savedBlinds()!.icon).toBeUndefined();
+    expect(savedBlinds()!.color).toBeUndefined();
+  });
+
+  test("the modal's close button discards the edit", async () => {
+    await openBlinds();
+    await setIcon("mdi:blinds");
+    el.shadowRoot.querySelector(".modal-header button.close").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".modal")).toBeNull();
+    expect(el.shadowRoot.querySelector(".category-row .row-icon ha-icon")).toBeNull();
+    expect(saveCategories).not.toHaveBeenCalled();
+  });
+
+  test("an unexpected delete failure shows the server's message", async () => {
+    await openBlinds();
+    vi.mocked(deleteCategory).mockRejectedValueOnce(new Error("disk full"));
+    el.shadowRoot.querySelector("button.delete").click();
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".modal-error").textContent).toContain("disk full");
+    expect(el.shadowRoot.querySelectorAll(".category-row")).toHaveLength(2);
+  });
+});

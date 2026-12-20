@@ -3618,3 +3618,72 @@ describe("ambience-scopes-view", () => {
     expect(spy).toHaveBeenCalledWith(scope);
   });
 });
+
+describe("ambience-scopes-view — toolbar, auto-triggers and scope names", () => {
+  let el: any;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
+  afterEach(() => el?.remove());
+
+  const history = (scope_kind: string, scope_id: string | null) => ({
+    action: "delete",
+    scene_name: "Movie",
+    scope_kind,
+    scope_id,
+  });
+
+  test("the toolbar buttons run undo and redo respectively", async () => {
+    el = await mount();
+    const undo = vi.spyOn(el._store, "undo").mockResolvedValue(undefined);
+    const redo = vi.spyOn(el._store, "redo").mockResolvedValue(undefined);
+    const [undoButton, redoButton] = el.shadowRoot.querySelectorAll(".undo-toolbar ha-icon-button");
+    undoButton.click();
+    expect([undo.mock.calls.length, redo.mock.calls.length]).toEqual([1, 0]);
+    redoButton.click();
+    expect([undo.mock.calls.length, redo.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  test("with nothing to undo the caption names the next redo", async () => {
+    el = await mount();
+    el._store.canUndo = false;
+    el._store.canRedo = true;
+    el._store.redoAction = history("area", "bedroom");
+    el.requestUpdate();
+    await el.updateComplete;
+    const caption = el.shadowRoot.querySelector(".undo-caption").textContent;
+    expect(caption).toContain("Redo");
+    expect(caption).toContain("Movie");
+    expect(caption).toContain("Bedroom");
+  });
+
+  test("a deleted area or floor is named by its id in the history", async () => {
+    el = await mount();
+    expect(el._historyLabel(history("area", "attic"))).toContain("attic");
+    expect(el._historyLabel(history("floor", "cellar"))).toContain("cellar");
+    expect(el._historyLabel(history("floor", "upstairs"))).toContain("Upstairs");
+  });
+
+  test("closing the auto-triggers modal closes it, and it shows the category's name", async () => {
+    vi.mocked(api.listCategories).mockResolvedValueOnce([{ id: "lighting", name: "Lighting" }]);
+    el = await mount();
+    el._showAutoTriggers({ kind: "house" }, "lighting");
+    await el.updateComplete;
+    const modal = el.shadowRoot.querySelector("ambience-auto-triggers-modal");
+    expect(modal.open).toBe(true);
+    expect(modal.categoryName).toBe("Lighting");
+    modal.dispatchEvent(new CustomEvent("close"));
+    await el.updateComplete;
+    expect(modal.open).toBe(false);
+  });
+
+  test("clicking a scope's menu doesn't expand the scope", async () => {
+    el = await mount();
+    const row = el.shadowRoot.querySelector("li.scope-row.area[data-id='living_room']");
+    const before = row.querySelector("ambience-scenes-list");
+    row.querySelector('[data-test="scope-kebab"]').click();
+    await el.updateComplete;
+    expect(row.querySelector("ambience-scenes-list")).toBe(before);
+  });
+});

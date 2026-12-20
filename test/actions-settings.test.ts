@@ -1550,3 +1550,98 @@ describe("ambience-actions-settings", () => {
     expect(el.shadowRoot.querySelector("[data-card] [data-label-input]")).not.toBeNull();
   });
 });
+
+describe("ambience-actions-settings — retry, header clicks and sparse actions", () => {
+  let el: any;
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => el?.remove());
+
+  async function mount(actions: unknown[]) {
+    vi.mocked(listExposedActions).mockResolvedValueOnce(actions as any);
+    el = document.createElement("ambience-actions-settings");
+    el.hass = { localize: () => "" };
+    document.body.appendChild(el);
+    for (let i = 0; i < 3; i++) await flush(el);
+  }
+
+  const expanded = () => [...el._expanded];
+  const saved = () => vi.mocked(saveExposedActions).mock.lastCall![1];
+
+  test("Retry reloads the cards after a failed load", async () => {
+    vi.mocked(listExposedActions).mockRejectedValueOnce(new Error("offline"));
+    el = document.createElement("ambience-actions-settings");
+    el.hass = { localize: () => "" };
+    document.body.appendChild(el);
+    for (let i = 0; i < 3; i++) await flush(el);
+    expect(el.shadowRoot.querySelector(".error").textContent).toContain("offline");
+    const retry = [...el.shadowRoot.querySelectorAll("button")].find(
+      (b: any) => b.textContent.trim() === "Retry",
+    ) as HTMLButtonElement;
+    retry.click();
+    for (let i = 0; i < 3; i++) await flush(el);
+    expect(el.shadowRoot.querySelector(".error")).toBeNull();
+    expect(el.shadowRoot.querySelectorAll("[data-card]")).toHaveLength(1);
+  });
+
+  test("clicking the drag handle or the label field doesn't toggle the card", async () => {
+    await mount([{ id: "light.turn_on", label: "", visible_fields: [], defaults: {} }]);
+    let reachedPanel = 0;
+    el.shadowRoot.addEventListener("click", () => {
+      reachedPanel += 1;
+    });
+    el.shadowRoot.querySelector("[data-drag-handle]").click();
+    expect(expanded()).toEqual([]);
+    clickToggle(el.shadowRoot);
+    await flush(el);
+    expect(reachedPanel).toBe(1);
+    el.shadowRoot.querySelector("[data-label-input]").click();
+    expect(expanded()).toEqual(["light.turn_on"]);
+    expect(reachedPanel).toBe(1);
+  });
+
+  test("an action stored without visible_fields or defaults can gain both", async () => {
+    // Two cards, so each edit must also leave the other action untouched.
+    const other = { id: "light.turn_off", label: "Off" };
+    await mount([{ id: "light.turn_on", label: "" }, other]);
+    clickToggle(el.shadowRoot);
+    for (let i = 0; i < 2; i++) await flush(el);
+    const box = el.shadowRoot.querySelector("[data-show-in-editor='transition']");
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event("change"));
+    await flush(el);
+    expect(saved()).toEqual([
+      { id: "light.turn_on", label: "", visible_fields: ["transition"] },
+      other,
+    ]);
+
+    el.shadowRoot.querySelector("[data-set-default='transition']").click();
+    await flush(el);
+    el._setDefault("light.turn_on", "transition", 3);
+    await flush(el);
+    el.shadowRoot.querySelector("[data-save-default='transition']").click();
+    await flush(el);
+    expect(saved()[0].defaults).toEqual({ transition: 3 });
+
+    el.shadowRoot.querySelector("[data-default-summary='transition']").click();
+    await flush(el);
+    el.shadowRoot.querySelector("[data-clear-default='transition']").click();
+    await flush(el);
+    expect(saved()[0].defaults).toEqual({});
+    expect(saved()[1]).toEqual(other);
+  });
+
+  test("cancelling a first default leaves both actions without one", async () => {
+    const other = { id: "light.turn_off", label: "Off" };
+    await mount([{ id: "light.turn_on", label: "" }, other]);
+    clickToggle(el.shadowRoot);
+    for (let i = 0; i < 2; i++) await flush(el);
+    el.shadowRoot.querySelector("[data-set-default='transition']").click();
+    await flush(el);
+    el.shadowRoot.querySelector("[data-cancel-default='transition']").click();
+    await flush(el);
+    expect(el._actions[0].defaults).toEqual({});
+    expect(el._actions[1]).toEqual(other);
+    expect(el.shadowRoot.querySelector("[data-set-default='transition']")).not.toBeNull();
+  });
+});

@@ -1454,3 +1454,24 @@ describe("ambience-scenes-list — description", () => {
     expect(el.shadowRoot.querySelector(".scene-description")).not.toBeNull();
   });
 });
+
+describe("ambience-scenes-list — configuration problems", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  test("the problem flag names each configuration problem", async () => {
+    const scene: Scene = {
+      ...movieScene,
+      config_issues: [
+        { kind: "missing_period", ref: "wind_down" },
+        { kind: "unexposed_action", ref: "light.toggle" },
+      ],
+    };
+    el = await mount([scene]);
+    const flag = el.shadowRoot.querySelector("ambience-problem-flag");
+    expect(flag.severity).toBe("error");
+    expect(flag.details).toEqual([
+      "Configuration problems: missing period wind_down, action light.toggle not exposed",
+    ]);
+  });
+});

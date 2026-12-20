@@ -31,6 +31,7 @@ vi.mock("../frontend/src/api.js", () => ({
   listPeriods: vi.fn(async () => ({ builtins: {}, custom: {}, hidden: [] })),
   savePeriods: vi.fn(async () => ({ ok: true, warnings: [] })),
   resetPeriods: vi.fn(async () => ({ ok: true })),
+  listLuxRanges: vi.fn(async () => ({ builtins: {}, custom: {}, hidden: [] })),
   getWeatherConfig: vi.fn(async () => ({ entity: null, groups: [] })),
   saveWeatherConfig: vi.fn(async () => ({ ok: true, warnings: [] })),
 }));
@@ -138,5 +139,14 @@ describe("ambience-conditions-settings", () => {
   test("renders a help tooltip trigger", async () => {
     el = await mount();
     expect(el.shadowRoot.querySelector("ambience-help")).not.toBeNull();
+  });
+
+  test("a lux condition gets its own range settings", async () => {
+    vi.mocked(listConditions).mockResolvedValueOnce([
+      { name: "lux", description: "Lux", predicate_help: "", input: "lux_predicate", priority: 1 },
+    ] as any);
+    el = await mount();
+    const config = el.shadowRoot.querySelector("ambience-condition-card ambience-lux-config");
+    expect(config?.hass).toBe(el.hass);
   });
 });

@@ -47,3 +47,55 @@ describe("ambience-sun-predicate-input — between-mode elevation inputs", () =>
     expect(detail.value).toEqual({ elevation: { min: 10, max: 50 } });
   });
 });
+
+describe("ambience-sun-predicate-input — elevation mode and azimuth range", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  async function pickMode(mode: string) {
+    const select = el.shadowRoot.querySelector("select") as HTMLSelectElement;
+    select.value = mode;
+    select.dispatchEvent(new Event("change"));
+    await el.updateComplete;
+  }
+
+  test.each([
+    ["any", null],
+    ["above", { elevation: { min: 10 } }],
+    ["below", { elevation: { max: 40 } }],
+    ["between", { elevation: { min: 10, max: 40 } }],
+  ])("switching to '%s' keeps only the bounds that mode uses", async (mode, expected) => {
+    el = await mount({ elevation: { min: 10, max: 40 } });
+    await pickMode(mode);
+    expect(el.value).toEqual(expected);
+  });
+
+  test("a bound the previous mode didn't have starts at 0", async () => {
+    el = await mount(null);
+    await pickMode("above");
+    expect(el.value).toEqual({ elevation: { min: 0 } });
+    await pickMode("below");
+    expect(el.value).toEqual({ elevation: { max: 0 } });
+  });
+
+  test("editing the only bound in 'above' / 'below' mode doesn't invent the other", async () => {
+    el = await mount({ elevation: { min: 10 } });
+    const min = el.shadowRoot.querySelector("input.min") as HTMLInputElement;
+    min.value = "15";
+    min.dispatchEvent(new Event("change"));
+    expect(el.value).toEqual({ elevation: { min: 15 } });
+    await pickMode("below");
+    const max = el.shadowRoot.querySelector("input.max") as HTMLInputElement;
+    max.value = "25";
+    max.dispatchEvent(new Event("change"));
+    expect(el.value).toEqual({ elevation: { max: 25 } });
+  });
+
+  test("editing the custom azimuth range's end keeps its start", async () => {
+    el = await mount({ azimuth: { ranges: [{ from: 90, to: 180 }] } });
+    const to = el.shadowRoot.querySelector("input.to") as HTMLInputElement;
+    to.value = "200";
+    to.dispatchEvent(new Event("change"));
+    expect(el.value).toEqual({ azimuth: { ranges: [{ from: 90, to: 200 }] } });
+  });
+});

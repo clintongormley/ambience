@@ -7,11 +7,15 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   applyScenes,
+  clearTraces,
   getArea,
   getDayConfig,
   getFloor,
   getHouse,
+  getKnownAttributeValues,
   getKnownStates,
+  getReapplySettings,
+  getScopeConfig,
   getServiceSchema,
   getWeatherConfig,
   listAreas,
@@ -19,12 +23,15 @@ import {
   listExposedActions,
   listFloors,
   listServices,
+  resetLuxRanges,
   runSceneActions,
   saveArea,
   saveDayConfig,
   saveExposedActions,
   saveFloor,
   saveHouse,
+  saveLuxRanges,
+  saveReapplySettings,
   saveScopeConfig,
   saveWeatherConfig,
   validateScopeConfig,
@@ -412,5 +419,71 @@ describe("API: getKnownStates", () => {
     const callWS = vi.fn().mockResolvedValue({ states: [] });
     const res = await getKnownStates({ callWS } as any, "sensor.unknown");
     expect(res).toEqual({ states: [] });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Lux ranges, reapply settings, traces, attribute values, floor scope
+// ---------------------------------------------------------------------------
+
+describe("API: messages sent by the settings and trace commands", () => {
+  test.each<[string, (hass: any) => Promise<unknown>, Record<string, unknown>]>([
+    [
+      "saveLuxRanges",
+      (h) => saveLuxRanges(h, { cosy: { max: 40 } }, ["dim"]),
+      { type: "ambience/lux_ranges/save", custom: { cosy: { max: 40 } }, hidden: ["dim"] },
+    ],
+    ["resetLuxRanges", (h) => resetLuxRanges(h), { type: "ambience/lux_ranges/reset" }],
+    [
+      "getKnownAttributeValues",
+      (h) => getKnownAttributeValues(h, "light.a", "effect"),
+      {
+        type: "ambience/state/known_attribute_values",
+        entity_id: "light.a",
+        attribute: "effect",
+      },
+    ],
+    ["getReapplySettings", (h) => getReapplySettings(h), { type: "ambience/reapply/list" }],
+    [
+      "saveReapplySettings",
+      (h) => saveReapplySettings(h, true, 300),
+      { type: "ambience/reapply/save", enabled: true, interval_seconds: 300 },
+    ],
+  ])("%s sends its command and returns the reply", async (_name, call, message) => {
+    const reply = { ok: true };
+    const callWS = vi.fn().mockResolvedValue(reply);
+    expect(await call({ callWS })).toBe(reply);
+    expect(callWS.mock.calls).toEqual([[message]]);
+  });
+
+  test("clearTraces sends its command and resolves to nothing", async () => {
+    const callWS = vi.fn().mockResolvedValue({ ignored: true });
+    expect(await clearTraces({ callWS } as any)).toBeUndefined();
+    expect(callWS.mock.calls).toEqual([[{ type: "ambience/traces/clear" }]]);
+  });
+
+  test("getScopeConfig reads the matching scope's config", async () => {
+    const callWS = vi.fn(async (msg: any) => ({ scenes: [], from: msg }));
+    const read = (scope: any) => getScopeConfig({ callWS } as any, scope);
+    expect(await read({ kind: "area", id: "a1" })).toMatchObject({
+      from: { type: "ambience/area/get", area_id: "a1" },
+    });
+    expect(await read({ kind: "floor", id: "up" })).toMatchObject({
+      from: { type: "ambience/floor/get", floor_id: "up" },
+    });
+    expect(await read({ kind: "house" })).toMatchObject({ from: { type: "ambience/house/get" } });
+  });
+
+  const change = { action: "edit", scene_name: "Evening" } as const;
+  test.each<[string, (hass: any) => Promise<unknown>]>([
+    ["area", (h) => saveArea(h, "a1", { scenes: [] }, change, { minimisePins: true })],
+    ["floor", (h) => saveFloor(h, "f1", { scenes: [] }, change, { minimisePins: true })],
+    ["house", (h) => saveHouse(h, { scenes: [] }, change, { minimisePins: true })],
+  ])("saving the %s passes on the change label and pin option", async (scope, save) => {
+    const callWS = vi.fn().mockResolvedValue({ ok: true });
+    await save({ callWS });
+    expect(callWS).toHaveBeenCalledWith(
+      expect.objectContaining({ type: `ambience/${scope}/save`, change, minimise_pins: true }),
+    );
   });
 });

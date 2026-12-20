@@ -127,3 +127,25 @@ describe("<ambience-card> lazy-load failure", () => {
     el.remove();
   });
 });
+
+describe("<ambience-card> — hass and registration", () => {
+  test("hass reads back what the dashboard set", () => {
+    const el = document.createElement("ambience-card") as HTMLElement & { hass: unknown };
+    const hass = { states: {} };
+    el.hass = hass;
+    expect(el.hass).toBe(hass);
+  });
+
+  test("loading the card script twice lists the card once, beside other cards", async () => {
+    const w = window as unknown as { customCards: Array<{ type: string }> };
+    const original = w.customCards;
+    w.customCards = [...original, { type: "other-card" }];
+    try {
+      vi.resetModules();
+      await import("../frontend/src/card");
+      expect(w.customCards.map((c) => c.type)).toEqual(["ambience-card", "other-card"]);
+    } finally {
+      w.customCards = original;
+    }
+  });
+});

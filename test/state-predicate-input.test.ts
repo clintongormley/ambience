@@ -1717,6 +1717,46 @@ describe("ambience-state-predicate-input", () => {
     }
   });
 
+  test("_locateDropAt climbs out of a node's shadow root, and finds nothing elsewhere", async () => {
+    el = await mount(twoAtoms());
+    const node = document.createElement("ambience-state-expr-node") as any;
+    node.path = [1];
+    const inner = document.createElement("span");
+    (node.shadowRoot ?? node.attachShadow({ mode: "open" })).append(inner);
+    const outside = document.createElement("div");
+    document.body.append(outside);
+    const original = Object.getOwnPropertyDescriptor(Document.prototype, "elementFromPoint");
+    let hit: Element = inner;
+    Object.defineProperty(Document.prototype, "elementFromPoint", {
+      configurable: true,
+      value: () => hit,
+    });
+    try {
+      expect(el._locateDropAt(5, 5)?.path).toEqual([1]);
+      hit = outside;
+      expect(el._locateDropAt(5, 5)).toBeNull();
+    } finally {
+      outside.remove();
+      if (original) Object.defineProperty(Document.prototype, "elementFromPoint", original);
+      else delete (Document.prototype as unknown as Record<string, unknown>).elementFromPoint;
+    }
+  });
+
+  test("the empty state's button starts a first clause", async () => {
+    el = await mount(null);
+    el.shadowRoot.querySelector(".empty button").click();
+    await el.updateComplete;
+    expect(el.value).toMatchObject({ kind: "is", entity_id: "", states: [] });
+    expect(el.shadowRoot.querySelector(".empty")).toBeNull();
+  });
+
+  test("statePredicateError passes values that carry no state expression", () => {
+    expect(statePredicateError(null)).toBeNull();
+    expect(statePredicateError("on")).toBeNull();
+    expect(statePredicateError({ kind: "weekday" })).toBeNull();
+    expect(statePredicateError({ kind: "is", entity_id: "", states: [] })).not.toBeNull();
+  });
+
   // --- render: errorMessage when _atomAt returns null ----------------------
 
   test("render: errorMessage is null when _showError is true but _openPath points to a group (line 506 null branch)", async () => {

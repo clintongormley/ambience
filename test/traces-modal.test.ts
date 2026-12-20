@@ -384,3 +384,39 @@ describe("review fixes", () => {
     expect(closed).toBe(true);
   });
 });
+
+describe("ambience-traces-modal — polling and a failed clear", () => {
+  let el: any;
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    el?.remove();
+  });
+
+  test("the open modal polls and flags newer traces by itself", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    el = await mount([unit()]);
+    vi.mocked(api.listTraces).mockResolvedValue([
+      unit({ event_id: "e2", timestamp: "2026-06-01T10:05:00+00:00" }),
+      unit(),
+    ]);
+    expect(el.shadowRoot.querySelector(".refresh.has-new")).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".refresh.has-new")).not.toBeNull();
+  });
+
+  test("a failed clear shows the error, and Refresh brings the list back", async () => {
+    el = await mount([unit()]);
+    vi.mocked(api.clearTraces).mockRejectedValueOnce(new Error("not allowed"));
+    el.shadowRoot.querySelector("button.clear").click();
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    expect(el.shadowRoot.textContent).toContain("not allowed");
+    el.shadowRoot.querySelector("button.refresh").click();
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    expect(el.shadowRoot.textContent).not.toContain("not allowed");
+    expect(el.shadowRoot.querySelectorAll(".eval")).toHaveLength(1);
+  });
+});

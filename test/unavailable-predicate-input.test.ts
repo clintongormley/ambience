@@ -40,6 +40,16 @@ describe("ambience-unavailable-predicate-input", () => {
     expect(events.at(-1)).toBeNull();
     expect(el._entities()).toEqual([]);
   });
+
+  test("typing a comma list emits the entities", async () => {
+    await mount();
+    const events: any[] = [];
+    el.addEventListener("value-changed", (e: any) => events.push(e.detail.value));
+    const input = el.shadowRoot.querySelector("[data-field='sensors']") as HTMLInputElement;
+    input.value = "light.a, light.b";
+    input.dispatchEvent(new Event("change"));
+    expect(events).toEqual([{ entities: ["light.a", "light.b"] }]);
+  });
 });
 
 describe("unavailablePredicateError (save-gate structural validator)", () => {

@@ -236,3 +236,101 @@ describe("ambience-auto-triggers-modal", () => {
     expect(el.shadowRoot.textContent).not.toContain("binary_sensor.motion");
   });
 });
+
+describe("ambience-auto-triggers-modal — rows, keyboard and failures", () => {
+  let el: any;
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => el?.remove());
+
+  const entity = (entity_id: string): AutoTrigger => ({
+    key: `entity:${entity_id}`,
+    kind: "entity",
+    entity_id,
+  });
+  const titles = () =>
+    [...el.shadowRoot.querySelectorAll("li .row-title")].map((n: any) => n.textContent.trim());
+
+  test("entity rows sort by friendly name, ahead of the group rows", async () => {
+    const hass = {
+      states: {
+        "light.a": { attributes: { friendly_name: "zebra lamp" } },
+        "light.z": { attributes: { friendly_name: "Attic lamp" } },
+      },
+    };
+    const sun = sampleTriggers[2];
+    el = await mount({ open: true, hass, triggers: [sun, entity("light.a"), entity("light.z")] });
+    expect(titles()).toEqual(["Attic lamp", "zebra lamp", "Sun"]);
+  });
+
+  test("Enter and Space on an entity row open more-info; other keys don't", async () => {
+    el = await mount({ open: true, triggers: [entity("light.a")] });
+    const opened: string[] = [];
+    el.addEventListener("hass-more-info", (e: any) => opened.push(e.detail.entityId));
+    const row = el.shadowRoot.querySelector("li");
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, cancelable: true });
+      row.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press("Enter")).toBe(true);
+    expect(press(" ")).toBe(true);
+    expect(press("Tab")).toBe(false);
+    expect(opened).toEqual(["light.a", "light.a"]);
+  });
+
+  test("a Time row mentions the periodic re-check and only a real midnight rollover", async () => {
+    const time = { key: "group:time", kind: "time", clocks: [], has_time: true };
+    el = await mount({ open: true, triggers: [{ ...time, date_rollover: false } as AutoTrigger] });
+    const detail = el.shadowRoot.querySelector(".row-detail").textContent;
+    expect(detail).toContain("periodic re-check");
+    expect(detail).not.toContain("midnight");
+  });
+
+  test("a negative sun offset keeps its own sign", async () => {
+    const sun = { key: "group:sun", kind: "sun", suns: [{ anchor: "sunset", offset: -15 }] };
+    el = await mount({ open: true, triggers: [sun as AutoTrigger] });
+    const detail = el.shadowRoot.querySelector(".row-detail").textContent;
+    expect(detail).toContain("-15 min");
+    expect(detail).not.toContain("+");
+  });
+
+  test("a failed fetch shows the error instead of the list", async () => {
+    el = await mount({});
+    vi.mocked(api.listAutoTriggers).mockRejectedValue(new Error("backend gone"));
+    el.open = true;
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".error").textContent).toContain("backend gone");
+    expect(el.shadowRoot.querySelector("li")).toBeNull();
+  });
+
+  test("a house scope is requested without an id", async () => {
+    el = await mount({});
+    el.scope = { kind: "house" };
+    el.open = true;
+    await el.updateComplete;
+    expect(api.listAutoTriggers).toHaveBeenLastCalledWith(el.hass, "house", null, undefined);
+  });
+
+  test.each([
+    ["reply", (d: any) => d.resolve({ triggers: [entity("light.old")], opaque: true })],
+    ["failure", (d: any) => d.reject(new Error("late"))],
+  ])("a late %s for the previous category is ignored", async (_name, settleOld) => {
+    el = await mount({ category: "old", triggers: [entity("light.new")] });
+    const old: any = {};
+    vi.mocked(api.listAutoTriggers).mockImplementationOnce(
+      () => new Promise((resolve, reject) => Object.assign(old, { resolve, reject })) as any,
+    );
+    el.open = true;
+    await el.updateComplete;
+    el.category = "new";
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    settleOld(old);
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    expect(titles()).toEqual(["light.new"]);
+    expect(el.shadowRoot.querySelector(".error")).toBeNull();
+  });
+});

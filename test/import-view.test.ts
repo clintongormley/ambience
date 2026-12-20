@@ -226,3 +226,80 @@ describe("ambience-import-config", () => {
     expect(confirmButton().disabled).toBe(true);
   });
 });
+
+describe("ambience-import-config — failures and imports without a new category", () => {
+  let el: any;
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    el = document.createElement("ambience-import-config");
+    el.hass = { language: "en" };
+    document.body.appendChild(el);
+    await el.updateComplete;
+  });
+  afterEach(() => el?.remove());
+
+  const settle = async () => {
+    for (let i = 0; i < 2; i++) {
+      await new Promise((r) => setTimeout(r, 0));
+      await el.updateComplete;
+    }
+  };
+  const errorText = () => el.shadowRoot.querySelector(".error")?.textContent ?? "";
+
+  async function upload(file: unknown) {
+    const input = el.shadowRoot.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: file ? [file] : [], configurable: true });
+    input.dispatchEvent(new Event("change"));
+    await settle();
+  }
+
+  const HOUSE_BLOCK = `
+ambience_import: 1
+scope: { kind: house }
+scenes:
+  - { category: general, when: {}, actions: [] }
+`;
+
+  test("a failed bundle download shows the error", async () => {
+    vi.mocked(downloadAiBundle).mockRejectedValueOnce(new Error("no bundle"));
+    el.shadowRoot.querySelector("button.download").click();
+    await settle();
+    expect(errorText()).toContain("no bundle");
+  });
+
+  test("a file that can't be read shows the error and no preview", async () => {
+    await upload({ text: () => Promise.reject(new Error("unreadable")) });
+    expect(errorText()).toContain("unreadable");
+    expect(el.shadowRoot.querySelector(".preview-panel")).toBeNull();
+  });
+
+  test("cancelling the file picker keeps the current preview", async () => {
+    await upload(new File([HOUSE_BLOCK], "a.yaml"));
+    await upload(null);
+    const panel = el.shadowRoot.querySelector(".preview-panel");
+    expect(panel.textContent).toContain("(unnamed)");
+  });
+
+  test("importing into an existing category doesn't touch the category list", async () => {
+    const seen = vi.fn();
+    window.addEventListener("ambience-categories-changed", seen);
+    await upload(new File([HOUSE_BLOCK], "a.yaml"));
+    el.shadowRoot.querySelector("button.confirm").click();
+    await settle();
+    window.removeEventListener("ambience-categories-changed", seen);
+    expect(saveScopeConfig).toHaveBeenCalledTimes(1);
+    expect(saveCategories).not.toHaveBeenCalled();
+    expect(seen).not.toHaveBeenCalled();
+    expect(el.shadowRoot.querySelector(".done")).not.toBeNull();
+  });
+
+  test("a refused import shows the error and can be retried", async () => {
+    await upload(new File([HOUSE_BLOCK], "a.yaml"));
+    vi.mocked(validateScopeConfig).mockRejectedValueOnce(new Error("bad shape"));
+    el.shadowRoot.querySelector("button.confirm").click();
+    await settle();
+    expect(errorText()).toContain("bad shape");
+    expect(saveScopeConfig).not.toHaveBeenCalled();
+    expect(el.shadowRoot.querySelector("button.confirm").disabled).toBe(false);
+  });
+});

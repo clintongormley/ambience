@@ -185,3 +185,63 @@ describe("ambience-weather-predicate-input", () => {
     el2.remove();
   });
 });
+
+describe("ambience-weather-predicate-input — driving the threshold rows", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  const thresholds = [
+    { attribute: "temperature", op: "<", value: 5 },
+    { attribute: "humidity", op: ">=", value: 80 },
+  ];
+
+  function row(idx: number): HTMLElement {
+    return el.shadowRoot.querySelectorAll(".threshold")[idx];
+  }
+
+  function change(control: Element | null, value: string) {
+    (control as HTMLInputElement).value = value;
+    control!.dispatchEvent(new Event("change"));
+  }
+
+  test("attribute, operator and value controls each edit only their own row", async () => {
+    el = await mount({ groups: [], thresholds } as WeatherPredicate);
+    const [attribute, op] = row(1).querySelectorAll("select");
+    change(attribute, "wind_speed");
+    expect(el.value.thresholds).toEqual([
+      thresholds[0],
+      { attribute: "wind_speed", op: ">=", value: 80 },
+    ]);
+    await el.updateComplete;
+    change(op, "<");
+    expect(el.value.thresholds[1]).toEqual({ attribute: "wind_speed", op: "<", value: 80 });
+    await el.updateComplete;
+    change(row(1).querySelector("input[type='number']"), "12.5");
+    expect(el.value.thresholds).toEqual([
+      thresholds[0],
+      { attribute: "wind_speed", op: "<", value: 12.5 },
+    ]);
+  });
+
+  test("a value that isn't a finite number is ignored", async () => {
+    el = await mount({ groups: [], thresholds } as WeatherPredicate);
+    const input = row(0).querySelector("input[type='number']") as HTMLInputElement;
+    // A number field can't hold this text in a browser; it stands in for an
+    // overflowing entry such as 1e999, which Number() turns into Infinity.
+    input.type = "text";
+    change(input, "1e999");
+    expect(el.value.thresholds).toEqual(thresholds);
+  });
+
+  test("the add and remove buttons add and drop a row", async () => {
+    el = await mount({ groups: [], thresholds } as WeatherPredicate);
+    el.shadowRoot.querySelector("button.add").click();
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelectorAll(".threshold")).toHaveLength(3);
+    (row(0).querySelector("button.remove") as HTMLButtonElement).click();
+    expect(el.value.thresholds).toEqual([
+      thresholds[1],
+      { attribute: "temperature", op: "<", value: 0 },
+    ]);
+  });
+});

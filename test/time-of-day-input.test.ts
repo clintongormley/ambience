@@ -417,3 +417,67 @@ describe("value echo (review fix)", () => {
     el.remove();
   });
 });
+
+describe("ambience-time-of-day-input — range endpoints and several entries", () => {
+  let el: any;
+  afterEach(() => el?.remove());
+
+  const range = {
+    from: { kind: "time", hh: 9, mm: 0 },
+    to: { kind: "time", hh: 17, mm: 0 },
+  } as TimeOfDayPredicate;
+
+  test("changing each endpoint emits the range with the other end intact", async () => {
+    el = await mount(range);
+    const emitted: unknown[] = [];
+    el.addEventListener("value-changed", (e: Event) =>
+      emitted.push((e as CustomEvent).detail.value),
+    );
+    const from = { kind: "time", hh: 8, mm: 30 };
+    const to = { kind: "sun", anchor: "sunset", offset_min: 0 };
+    const [fromEl, toEl] = el.shadowRoot.querySelectorAll("ambience-time-endpoint");
+    const change = (target: Element, value: unknown) =>
+      target.dispatchEvent(
+        new CustomEvent("value-changed", { detail: { value }, bubbles: true, composed: true }),
+      );
+    change(fromEl, from);
+    change(toEl, to);
+    expect(emitted).toEqual([
+      { from, to: { kind: "time", hh: 17, mm: 0 } },
+      { from, to },
+    ]);
+  });
+
+  test("removing an entry after the open one keeps the open one open", async () => {
+    const [afternoon, evening, late] = [
+      { period: "afternoon" },
+      { period: "evening" },
+      { period: "wind_down" },
+    ];
+    el = await mount([afternoon, evening, late] as TimeOfDayPredicate);
+    const get = captureEmit(el);
+    const chips = () => el.shadowRoot.querySelectorAll(".summary-chip");
+    chips()[1].click(); // open "evening"
+    await el.updateComplete;
+    expect(el.shadowRoot.querySelector(".entry select").value).toBe("evening");
+    chips()[1].querySelector("button.remove").click();
+    await el.updateComplete;
+    expect(get()).toEqual([afternoon, evening]);
+    expect(el.shadowRoot.querySelector(".entry select").value).toBe("evening");
+  });
+
+  test("built-in periods follow the day's order, with unfamiliar ones after them", async () => {
+    const def = periods.builtins.morning;
+    el = await mount(null);
+    el.periods = {
+      builtins: { siesta: def, evening: def, brunch: def, daytime: def, morning: def },
+      custom: {},
+      hidden: [],
+    };
+    await el.updateComplete;
+    const ids = [...el.shadowRoot.querySelectorAll(".entry select option:not([disabled])")]
+      .map((o: any) => o.value)
+      .filter((v) => !v.startsWith("__"));
+    expect(ids).toEqual(["daytime", "morning", "evening", "siesta", "brunch"]);
+  });
+});

@@ -72,3 +72,12 @@ describe("AmbienceScopesView undo/redo shortcuts", () => {
     expect(undo).not.toHaveBeenCalled();
   });
 });
+
+describe("AmbienceScopesView redo shortcut", () => {
+  it("does nothing when there is nothing to redo, and never undoes instead", () => {
+    const { el, undo, redo } = makeView({ canRedo: false });
+    el._onKeyDown(key({ key: "z", ctrlKey: true, shiftKey: true }));
+    expect(redo).not.toHaveBeenCalled();
+    expect(undo).not.toHaveBeenCalled();
+  });
+});

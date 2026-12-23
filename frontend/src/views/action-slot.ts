@@ -153,6 +153,11 @@ export class AmbienceActionSlot extends LitElement {
   /** Per-field schemas (length-1 arrays) keyed by field name; memoised to
    *  prevent ha-form from re-initialising the selector mid-edit. */
   @state() private _perFieldSchemas: Record<string, HaFormSchemaEntry[]> = {};
+  /** ha-form context. Selectors with no entity of their own (the `state` selector
+   *  behind a light's `effect`) read the targeted entities from `filter_entity`;
+   *  without it their picker stays disabled. Kept as one object so ha-form doesn't
+   *  see a new context on every render. */
+  @state() private _formContext: { filter_entity: string[] } = { filter_entity: [] };
   /** Service id that `_schema` was loaded for; guards against stale assigns
    *  when `exposed` changes mid-fetch. */
   private _schemaServiceId: string | null = null;
@@ -184,6 +189,9 @@ export class AmbienceActionSlot extends LitElement {
         next[entry.name] = [entry];
       }
       this._perFieldSchemas = next;
+    }
+    if (changed.has("entityIds")) {
+      this._formContext = { filter_entity: this.entityIds };
     }
   }
 
@@ -460,6 +468,7 @@ export class AmbienceActionSlot extends LitElement {
                   .hass=${this.hass}
                   .schema=${fieldSchema}
                   .data=${fieldData}
+                  .context=${this._formContext}
                   .computeLabel=${() => ""}
                   @value-changed=${this._onHaFormChanged}
                 ></ha-form>

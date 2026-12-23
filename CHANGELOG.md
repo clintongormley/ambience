@@ -25,6 +25,10 @@ adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
     empty box saved the scene without its condition, and an error was ignored
     and the last valid version was saved instead. Clicking the YAML tab again,
     or removing another condition, no longer discards what you typed there.
+- The Effect field of a light action (`light.turn_on`) can be used again. It was
+    greyed out in the scene editor, so you couldn't pick or change an effect
+    there. Any field that lists values taken from the light you targeted, such
+    as the effect list, now knows which light that is.
 
 ## [1.4.0] - 2026-11-27
 

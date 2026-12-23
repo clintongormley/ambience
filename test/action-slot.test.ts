@@ -746,6 +746,36 @@ describe("ambience-action-slot", () => {
     expect(transitionForm.data).not.toHaveProperty("transition");
   });
 
+  // The `state` selector behind a light's `effect` has no entity of its own; it
+  // reads the targeted entities from ha-form's context, and stays disabled without.
+  test("ha-form gets the targeted entities as filter_entity context", async () => {
+    // ha-form stub is already registered from earlier tests.
+    const schema: ServiceSchema = {
+      target: null,
+      fields: { effect: { selector: { state: { attribute: "effect" } } } },
+    };
+    el = await mount({
+      exposed: { id: "light.turn_on", label: "", visible_fields: ["effect"], defaults: {} },
+      schema,
+      entityIds: ["light.lamp_a"],
+    });
+
+    const haForm = el.shadowRoot.querySelector("ha-form") as any;
+    expect(haForm.context).toEqual({ filter_entity: ["light.lamp_a"] });
+
+    const before = haForm.context;
+    el.entityIds = ["light.lamp_a", "light.lamp_b"];
+    await el.updateComplete;
+    expect(haForm.context).toEqual({ filter_entity: ["light.lamp_a", "light.lamp_b"] });
+    expect(haForm.context).not.toBe(before);
+
+    // An unrelated change keeps the same context object.
+    const after = haForm.context;
+    el.params = { effect: "Spin" };
+    await el.updateComplete;
+    expect(haForm.context).toBe(after);
+  });
+
   // Non-color selectors should never be pre-filled with any default.
   test("does not pre-fill non-color selectors when unset in params", async () => {
     // ha-form stub is already registered from earlier tests.

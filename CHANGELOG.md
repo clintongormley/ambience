@@ -8,6 +8,8 @@ adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
 ### Security
 
 - Updated the library that reads YAML in the panel (`js-yaml`, now 4.3.3). A

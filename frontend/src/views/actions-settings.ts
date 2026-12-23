@@ -30,6 +30,16 @@ const FADO_DOMAIN = "fado";
 const FADO_HACS_URL =
   "https://my.home-assistant.io/redirect/hacs_repository/?owner=clintongormley&repository=ha-fado";
 
+/** The selector to edit a field's default with. HA disables a `state` selector
+ *  (a light's `effect`, a vacuum's `fan_speed`) that has no entity to read its
+ *  options from, and no entity is targeted in settings: use a text box instead. */
+function defaultEditorSelector(selector: ServiceField["selector"]) {
+  const state = (selector as { state?: { entity_id?: unknown; multiple?: boolean } } | undefined)
+    ?.state;
+  if (!state || state.entity_id) return selector ?? { text: {} };
+  return { text: state.multiple ? { multiple: true } : {} };
+}
+
 @customElement("ambience-actions-settings")
 export class AmbienceActionsSettings extends LitElement {
   static override styles = [
@@ -452,7 +462,7 @@ export class AmbienceActionsSettings extends LitElement {
           next[`${action.id}:${fieldName}`] = [
             {
               name: fieldName,
-              selector: field.selector ?? { text: {} },
+              selector: defaultEditorSelector(field.selector),
               required: false,
             },
           ];

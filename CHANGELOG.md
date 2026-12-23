@@ -29,6 +29,10 @@ adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
     greyed out in the scene editor, so you couldn't pick or change an effect
     there. Any field that lists values taken from the light you targeted, such
     as the effect list, now knows which light that is.
+- You can again set a default effect for `light.turn_on` in Settings → Actions.
+    The field was greyed out. It is now a text box, because no light is chosen
+    there to list the effects of. The same goes for similar fields, such as a
+    vacuum's fan speed.
 
 ## [1.4.0] - 2026-11-27
 

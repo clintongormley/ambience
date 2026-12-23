@@ -30,7 +30,9 @@ adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - The Effect field of a light action (`light.turn_on`) can now be used. It was
     greyed out in the scene editor, so you couldn't pick or change an effect
     there. Any field that lists values taken from the light you targeted, such
-    as the effect list, now knows which light that is.
+    as the effect list, now knows which light that is. Thanks to
+    [Markus Pöschl](https://github.com/Poeschl) for the fix
+    ([#281](https://github.com/clintongormley/ambience/pull/281)).
 - You can now set a default effect for `light.turn_on` in Settings → Actions.
     The field was greyed out. It is now a text box, because no light is chosen
     there to list the effects of. The same goes for similar fields, such as a

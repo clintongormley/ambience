@@ -14,7 +14,10 @@ of per-field setting:
 - **Defaults** — values that are always sent to the service, regardless of what
     any scene says. A default can accompany a visible field (pre-filling it with
     a sensible starting value) or it can apply to a hidden field (so the service
-    always receives that value but the per-scene editor never shows it).
+    always receives that value but the per-scene editor never shows it). A field
+    whose choices come from a particular device, such as a light's effect, is a
+    text box here. Type the value exactly as Home Assistant stores it (for
+    example `heat_cool`, not the translated name).
 
 The combination is flexible. For example, a
 [`fado.fade_lights`](https://github.com/clintongormley/ha-fado/#fado-light-fader)

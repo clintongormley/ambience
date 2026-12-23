@@ -39,6 +39,9 @@ for the full syntax.
 If your script declares `fields`, the editor shows a form for those fields and
 pre-fills any defaults. Fill in the values you want Ambience to pass when it
 calls the script. If your script takes no inputs, this section does not appear.
+An argument whose choices come from an entity's state is a text box when the
+script does not say which entity; type the value exactly as Home Assistant
+stores it.
 
 ## 3. List triggers (optional but usually necessary)
 

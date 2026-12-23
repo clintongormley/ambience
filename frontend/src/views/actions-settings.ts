@@ -19,7 +19,7 @@ import {
   saveExposedActions,
 } from "../api.js";
 import { DragReorderController } from "../drag-reorder.js";
-import type { HaFormSchemaEntry } from "../ha-form.js";
+import { type HaFormSchemaEntry, targetlessSelector } from "../ha-form.js";
 import { selectorUnit } from "../summary.js";
 import type { ExposedAction, ServiceField, ServiceInfo, ServiceSchema } from "../types.js";
 
@@ -29,16 +29,6 @@ import type { ExposedAction, ServiceField, ServiceInfo, ServiceSchema } from "..
 const FADO_DOMAIN = "fado";
 const FADO_HACS_URL =
   "https://my.home-assistant.io/redirect/hacs_repository/?owner=clintongormley&repository=ha-fado";
-
-/** The selector to edit a field's default with. HA disables a `state` selector
- *  (a light's `effect`, a vacuum's `fan_speed`) that has no entity to read its
- *  options from, and no entity is targeted in settings: use a text box instead. */
-function defaultEditorSelector(selector: ServiceField["selector"]) {
-  const state = (selector as { state?: { entity_id?: unknown; multiple?: boolean } } | undefined)
-    ?.state;
-  if (!state || state.entity_id) return selector ?? { text: {} };
-  return { text: state.multiple ? { multiple: true } : {} };
-}
 
 @customElement("ambience-actions-settings")
 export class AmbienceActionsSettings extends LitElement {
@@ -462,7 +452,7 @@ export class AmbienceActionsSettings extends LitElement {
           next[`${action.id}:${fieldName}`] = [
             {
               name: fieldName,
-              selector: defaultEditorSelector(field.selector),
+              selector: targetlessSelector(field.selector),
               required: false,
             },
           ];
@@ -551,6 +541,11 @@ export class AmbienceActionsSettings extends LitElement {
   }
 
   private _setDefault(actionId: string, fieldName: string, value: unknown) {
+    // ha-form reports an emptied optional text or number field as undefined.
+    if (value === undefined) {
+      this._clearDefault(actionId, fieldName);
+      return;
+    }
     this._actions = this._actions.map((a) => {
       if (a.id !== actionId) return a;
       return {

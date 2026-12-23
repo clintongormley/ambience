@@ -151,6 +151,28 @@ describe("ambience-script-predicate-input — auto-form", () => {
     ]);
   });
 
+  test("_argsSchema gives a state field with no entity a text box", async () => {
+    el = await mount(
+      { script: "script.foo", args: {} },
+      {
+        services: {
+          script: {
+            foo: {
+              fields: {
+                effect: { selector: { state: { attribute: "effect" } } },
+                effects: { selector: { state: { attribute: "effect", multiple: true } } },
+              },
+            },
+          },
+        },
+      },
+    );
+    expect(el._argsSchema().map((s: any) => s.selector)).toEqual([
+      { text: {} },
+      { text: { multiple: true } },
+    ]);
+  });
+
   test("editing an arg emits value-changed preserving other args", async () => {
     el = await mount(
       { script: "script.foo", args: { temp: 20, zone: "down" } },
@@ -173,6 +195,20 @@ describe("ambience-script-predicate-input — auto-form", () => {
     });
     el._updateArgs({ temp: 25, zone: "down" });
     expect(detail.value).toEqual({ script: "script.foo", args: { temp: 25, zone: "down" } });
+  });
+
+  test("emptying an arg drops it and keeps the others", async () => {
+    el = await mount({
+      script: "script.foo",
+      args: { effect: "rainbow", zone: "down", note: "x" },
+    });
+    let detail: any;
+    el.addEventListener("value-changed", (e: Event) => {
+      detail = (e as CustomEvent).detail;
+    });
+    el._updateArgs({ effect: undefined, zone: "down", note: "" });
+    // toStrictEqual: toEqual would accept a leftover `effect: undefined`.
+    expect(detail.value.args).toStrictEqual({ zone: "down", note: "" });
   });
 
   test("arguments section hidden when script declares no fields", async () => {

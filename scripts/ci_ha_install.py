@@ -22,11 +22,10 @@ from pathlib import Path
 
 HA_PACKAGE = "homeassistant"
 NEW_HARNESS = "pytest-homeassistant"
-# The harness patches habluetooth internals, so it needs the version HA pins. A
-# plain install takes the newest one; this extra carries HA's Bluetooth pins.
-NEW_HARNESS_EXTRA = "[bluetooth]"
 OLD_HARNESS = "pytest-homeassistant-custom-component"
 CORE_REPOSITORY = "https://github.com/home-assistant/core.git"
+CORE_FILES = "https://raw.githubusercontent.com/home-assistant/core"
+CONSTRAINTS_FILE = "homeassistant/package_constraints.txt"
 
 FIRST_YEAR = 2026
 NEW_HARNESS_SINCE = (2026, 11)
@@ -138,9 +137,15 @@ def install_release(channel: str) -> str:
     )
     if behind:
         print(f"::warning::{NEW_HARNESS} lags Home Assistant: using {target}")
-    pip_install(f"{HA_PACKAGE}=={target}")
+    # Without HA's own constraints pip takes the newest indirect dependencies, which
+    # no HA user runs and which can break the harness.
+    pip_install(
+        f"{HA_PACKAGE}=={target}",
+        "-c",
+        f"{CORE_FILES}/{target}/{CONSTRAINTS_FILE}",
+    )
     if uses_new_harness(target):
-        pip_install(f"{NEW_HARNESS}{NEW_HARNESS_EXTRA}=={target}")
+        pip_install(f"{NEW_HARNESS}=={target}")
     else:
         pip_install(OLD_HARNESS)
     return target
@@ -151,7 +156,7 @@ def install_dev() -> None:
     temp = os.environ.get("RUNNER_TEMP") or tempfile.mkdtemp()
     core = Path(temp) / "ha-core"
     run(["git", "clone", "--depth", "1", CORE_REPOSITORY, str(core)])
-    pip_install(str(core), f"{core / 'packages' / NEW_HARNESS}{NEW_HARNESS_EXTRA}")
+    pip_install(str(core), str(core / "packages" / NEW_HARNESS))
 
 
 def main(argv: list[str] | None = None) -> int:

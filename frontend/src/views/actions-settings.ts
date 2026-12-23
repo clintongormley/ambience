@@ -19,7 +19,7 @@ import {
   saveExposedActions,
 } from "../api.js";
 import { DragReorderController } from "../drag-reorder.js";
-import type { HaFormSchemaEntry } from "../ha-form.js";
+import { type HaFormSchemaEntry, targetlessSelector } from "../ha-form.js";
 import { selectorUnit } from "../summary.js";
 import type { ExposedAction, ServiceField, ServiceInfo, ServiceSchema } from "../types.js";
 
@@ -452,7 +452,7 @@ export class AmbienceActionsSettings extends LitElement {
           next[`${action.id}:${fieldName}`] = [
             {
               name: fieldName,
-              selector: field.selector ?? { text: {} },
+              selector: targetlessSelector(field.selector),
               required: false,
             },
           ];
@@ -541,6 +541,11 @@ export class AmbienceActionsSettings extends LitElement {
   }
 
   private _setDefault(actionId: string, fieldName: string, value: unknown) {
+    // ha-form reports an emptied optional text or number field as undefined.
+    if (value === undefined) {
+      this._clearDefault(actionId, fieldName);
+      return;
+    }
     this._actions = this._actions.map((a) => {
       if (a.id !== actionId) return a;
       return {

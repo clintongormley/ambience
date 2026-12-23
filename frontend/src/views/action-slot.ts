@@ -8,7 +8,7 @@ import { humanizeId, localize, localizeWsError } from "../i18n.js";
 import { formatArgValue, formatParamValue, selectorUnit } from "../summary.js";
 import type { ExposedAction, Scope, ServiceSchema } from "../types.js";
 import "./target-picker.js";
-import type { HaFormSchemaEntry } from "../ha-form.js";
+import { type HaFormSchemaEntry, targetlessSelector } from "../ha-form.js";
 
 /**
  * Body of an action slot. The action is identified by `exposed` (the
@@ -239,12 +239,14 @@ export class AmbienceActionSlot extends LitElement {
     const exposed = this.exposed;
     if (!schema || !exposed) return [];
     const visible = new Set(exposed.visible_fields ?? []);
+    const hasTarget = this._hasTarget();
     const out: HaFormSchemaEntry[] = [];
     for (const [name, field] of Object.entries(schema.fields)) {
       if (!visible.has(name)) continue;
       out.push({
         name,
-        selector: field.selector ?? { text: {} },
+        // Without a target picker, `filter_entity` can never be filled.
+        selector: hasTarget ? (field.selector ?? { text: {} }) : targetlessSelector(field.selector),
         required: !!field.required,
         description:
           typeof field.description === "string" && field.description

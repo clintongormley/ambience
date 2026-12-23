@@ -4,7 +4,7 @@ import { customElement, property, state } from "lit/decorators.js";
 
 import type { HassConnection } from "../api.js";
 import { emitRenderInvalid, emitValueChanged } from "../dom.js";
-import type { HaFormSchema } from "../ha-form.js";
+import { type HaFormSchema, targetlessSelector } from "../ha-form.js";
 import { localize } from "../i18n.js";
 import { scriptFieldLabel } from "../summary.js";
 import type { ScriptPredicate } from "../types.js";
@@ -243,15 +243,17 @@ export class AmbienceScriptPredicateInput extends LitElement {
         ({
           name,
           required: f.required,
-          selector: f.selector ?? { text: {} },
+          selector: targetlessSelector(f.selector),
         }) as HaFormSchema,
     );
   }
 
-  /** Merge edited args into the predicate and emit. */
+  /** Merge edited args into the predicate and emit. ha-form reports an emptied
+   *  optional text or number field as undefined; drop those keys. */
   _updateArgs(args: Record<string, unknown>) {
     if (!this.value || typeof this.value !== "object") return;
-    this._emit({ script: this.value.script, args, triggers: this.value.triggers });
+    const set = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
+    this._emit({ script: this.value.script, args: set, triggers: this.value.triggers });
   }
 
   private get _triggers(): string[] {

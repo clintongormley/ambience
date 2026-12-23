@@ -751,7 +751,7 @@ describe("ambience-action-slot", () => {
   test("ha-form gets the targeted entities as filter_entity context", async () => {
     // ha-form stub is already registered from earlier tests.
     const schema: ServiceSchema = {
-      target: null,
+      target: { entity: { domain: "light" } },
       fields: { effect: { selector: { state: { attribute: "effect" } } } },
     };
     el = await mount({
@@ -774,6 +774,26 @@ describe("ambience-action-slot", () => {
     el.params = { effect: "Spin" };
     await el.updateComplete;
     expect(haForm.context).toBe(after);
+  });
+
+  test.each([
+    ["no target gets a text box", "script.foo", null, { text: {} }],
+    ["an empty target gets a text box", "script.foo", {}, { text: {} }],
+    [
+      "a target keeps its state selector before one is chosen",
+      "light.turn_on",
+      { entity: { domain: "light" } },
+      { state: { attribute: "effect" } },
+    ],
+  ])("a state field of an action with %s", async (_name, id, target, selector) => {
+    // ha-form stub is already registered from earlier tests.
+    el = await mount({
+      exposed: { id, label: "", visible_fields: ["effect"], defaults: {} },
+      schema: { target, fields: { effect: { selector: { state: { attribute: "effect" } } } } },
+      entityIds: [],
+    });
+
+    expect(el.shadowRoot.querySelector("ha-form").schema[0].selector).toEqual(selector);
   });
 
   // Non-color selectors should never be pre-filled with any default.
